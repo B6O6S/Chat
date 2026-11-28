@@ -1,4 +1,4 @@
--- Delta Global Chat Script (Confirmed JSON-Only Chat & Bubbles + JSONBin API + Yummy Sound 84656725012802 + Cream Sound 9125703168 + Oil Sound 71972357334329 + Jojo اه/آه Sound 90534806417764 + !headless / هدلس + !antisit / بدون جلوس + Forced Toggleable ظلام زياده / جوده حلوه via Admin Command + Low-Lag AntiSit + 💓 Menu Top SitToggle & Darkness/Quality + زيت SmoothPlastic With Clothes + كريمه Non-Teleport/Non-Interrupt + Bounce 1.2s Sound + Lick 1s Interval + Yummy -1.0 Offset & B6 +0.2 Y + All Heart Emotes Naked/Meshes + Rotational Jiggle + 0.9x B6O6S Rig)
+-- Delta Global Chat Script (Confirmed JSON-Only Chat & Bubbles + JSONBin API + Yummy Sound 84656725012802 + Cream Sound 9125703168 + Oil Sound 71972357334329 + Jojo اه/آه Sound 90534806417764 + !headless / هدلس + !antisit / بدون جلوس + Toggleable ظلام زياده / جوده حلوه via Admin Command + Low-Lag AntiSit + 💓 Menu Top SitToggle & Darkness/Quality + زيت SmoothPlastic With Clothes + كريمه Non-Teleport/Non-Interrupt + Bounce 1.2s Sound + Lick 1s Interval + Yummy -1.0 Offset & B6 +0.2 Y + All Heart Emotes Naked/Meshes + Rotational Jiggle + 0.9x B6O6S Rig)
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
@@ -213,10 +213,8 @@ local actionState = {
     savedMaterials = {},
     headlessActive = false,
     darkModeActive = false,
-    darkEnforceConn = nil,
     savedDarkLighting = nil,
     goodQualityActive = false,
-    qualityEnforceConn = nil,
     savedQualityState = nil,
     antiSitActive = false,
     antiSitConn = nil,
@@ -455,18 +453,6 @@ local DarkCommandBtn
 local QualityCommandBtn
 local updateDarkQualityLabels
 
-local function enforceMidnightLightingValues()
-    pcall(function()
-        Lighting.ClockTime = 0.5
-        Lighting.TimeOfDay = "00:30:00"
-        Lighting.Brightness = 0.65
-        Lighting.ExposureCompensation = -0.35
-        Lighting.OutdoorAmbient = Color3.fromRGB(22, 22, 32)
-        Lighting.Ambient = Color3.fromRGB(16, 16, 24)
-        Lighting.FogColor = Color3.fromRGB(12, 12, 18)
-    end)
-end
-
 local function applySuperMidnightDark()
     if not actionState.savedDarkLighting then
         actionState.savedDarkLighting = {
@@ -480,28 +466,20 @@ local function applySuperMidnightDark()
         }
     end
     actionState.darkModeActive = true
-    enforceMidnightLightingValues()
-
-    if not actionState.darkEnforceConn then
-        actionState.darkEnforceConn = RunService.Stepped:Connect(function()
-            if actionState.darkModeActive then
-                enforceMidnightLightingValues()
-            end
-        end)
-    end
-
+    pcall(function()
+        Lighting.ClockTime = 0.5
+        Lighting.TimeOfDay = "00:30:00"
+        Lighting.Brightness = 0.65
+        Lighting.ExposureCompensation = -0.35
+        Lighting.OutdoorAmbient = Color3.fromRGB(22, 22, 32)
+        Lighting.Ambient = Color3.fromRGB(16, 16, 24)
+        Lighting.FogColor = Color3.fromRGB(12, 12, 18)
+    end)
     if updateDarkQualityLabels then updateDarkQualityLabels() end
 end
 
 local function disableSuperMidnightDark()
     actionState.darkModeActive = false
-    if actionState.darkEnforceConn then
-        pcall(function()
-            actionState.darkEnforceConn:Disconnect()
-        end)
-        actionState.darkEnforceConn = nil
-    end
-
     local saved = actionState.savedDarkLighting
     if saved then
         pcall(function()
@@ -526,19 +504,32 @@ local function disableSuperMidnightDark()
     if updateDarkQualityLabels then updateDarkQualityLabels() end
 end
 
-local function setSuperMidnightDarkState(enabled)
-    if enabled then
-        applySuperMidnightDark()
-    else
+local function toggleSuperMidnightDark()
+    if actionState.darkModeActive then
         disableSuperMidnightDark()
+    else
+        applySuperMidnightDark()
     end
 end
 
-local function toggleSuperMidnightDark()
-    setSuperMidnightDarkState(not actionState.darkModeActive)
-end
-
-local function enforceGoodQualityValues()
+local function applyGoodQualityGraphics()
+    if not actionState.savedQualityState then
+        local existingCC = Lighting:FindFirstChild("DeltaGoodQualityCC")
+        local existingBloom = Lighting:FindFirstChild("DeltaGoodQualityBloom")
+        actionState.savedQualityState = {
+            hadCC = existingCC ~= nil,
+            ccEnabled = existingCC and existingCC.Enabled or false,
+            ccSaturation = existingCC and existingCC.Saturation or 0,
+            ccContrast = existingCC and existingCC.Contrast or 0,
+            ccBrightness = existingCC and existingCC.Brightness or 0,
+            hadBloom = existingBloom ~= nil,
+            bloomEnabled = existingBloom and existingBloom.Enabled or false,
+            bloomIntensity = existingBloom and existingBloom.Intensity or 0,
+            bloomSize = existingBloom and existingBloom.Size or 24,
+            bloomThreshold = existingBloom and existingBloom.Threshold or 1
+        }
+    end
+    actionState.goodQualityActive = true
     pcall(function()
         local cc = Lighting:FindFirstChild("DeltaGoodQualityCC")
         if not cc then
@@ -561,30 +552,7 @@ local function enforceGoodQualityValues()
         bloom.Intensity = 0.10
         bloom.Size = 24
         bloom.Threshold = 1
-    end)
-end
 
-local function applyGoodQualityGraphics()
-    if not actionState.savedQualityState then
-        local existingCC = Lighting:FindFirstChild("DeltaGoodQualityCC")
-        local existingBloom = Lighting:FindFirstChild("DeltaGoodQualityBloom")
-        actionState.savedQualityState = {
-            hadCC = existingCC ~= nil,
-            ccEnabled = existingCC and existingCC.Enabled or false,
-            ccSaturation = existingCC and existingCC.Saturation or 0,
-            ccContrast = existingCC and existingCC.Contrast or 0,
-            ccBrightness = existingCC and existingCC.Brightness or 0,
-            hadBloom = existingBloom ~= nil,
-            bloomEnabled = existingBloom and existingBloom.Enabled or false,
-            bloomIntensity = existingBloom and existingBloom.Intensity or 0,
-            bloomSize = existingBloom and existingBloom.Size or 24,
-            bloomThreshold = existingBloom and existingBloom.Threshold or 1
-        }
-    end
-    actionState.goodQualityActive = true
-    enforceGoodQualityValues()
-
-    pcall(function()
         if UserSettings then
             local okGame, gameSettings = pcall(function()
                 return UserSettings():GetService("UserGameSettings")
@@ -593,30 +561,17 @@ local function applyGoodQualityGraphics()
                 pcall(function()
                     gameSettings.SavedQualityLevel = Enum.SavedQualitySetting.QualityLevel21
                 end)
+                pcall(function()
+                    gameSettings.SavedQualityLevel = Enum.SavedQualitySetting.Automatic
+                end)
             end
         end
     end)
-
-    if not actionState.qualityEnforceConn then
-        actionState.qualityEnforceConn = RunService.Stepped:Connect(function()
-            if actionState.goodQualityActive then
-                enforceGoodQualityValues()
-            end
-        end)
-    end
-
     if updateDarkQualityLabels then updateDarkQualityLabels() end
 end
 
 local function disableGoodQualityGraphics()
     actionState.goodQualityActive = false
-    if actionState.qualityEnforceConn then
-        pcall(function()
-            actionState.qualityEnforceConn:Disconnect()
-        end)
-        actionState.qualityEnforceConn = nil
-    end
-
     local saved = actionState.savedQualityState
     pcall(function()
         local cc = Lighting:FindFirstChild("DeltaGoodQualityCC")
@@ -641,30 +596,16 @@ local function disableGoodQualityGraphics()
                 bloom.Enabled = false
             end
         end
-        if UserSettings then
-            local okGame, gameSettings = pcall(function()
-                return UserSettings():GetService("UserGameSettings")
-            end)
-            if okGame and gameSettings then
-                pcall(function()
-                    gameSettings.SavedQualityLevel = Enum.SavedQualitySetting.Automatic
-                end)
-            end
-        end
     end)
     if updateDarkQualityLabels then updateDarkQualityLabels() end
 end
 
-local function setGoodQualityGraphicsState(enabled)
-    if enabled then
-        applyGoodQualityGraphics()
-    else
-        disableGoodQualityGraphics()
-    end
-end
-
 local function toggleGoodQualityGraphics()
-    setGoodQualityGraphicsState(not actionState.goodQualityActive)
+    if actionState.goodQualityActive then
+        disableGoodQualityGraphics()
+    else
+        applyGoodQualityGraphics()
+    end
 end
 
 -- Makes a character's head (and face decals) transparent
@@ -2763,7 +2704,7 @@ local function enqueueBinMutation(mutateFn, onComplete)
 end
 
 -- Sends private admin command without showing anything in chat (spam allowed)
-local function sendPrivateCommand(commandName, forcedState)
+local function sendPrivateCommand(commandName)
     enqueueBinMutation(function(record)
         local messages = {}
         for i, m in ipairs(record.messages or {}) do
@@ -2774,7 +2715,6 @@ local function sendPrivateCommand(commandName, forcedState)
             id = cmdId,
             sender = USERNAME,
             command = commandName,
-            state = forcedState,
             time = os.time()
         }
         return {
@@ -2784,9 +2724,9 @@ local function sendPrivateCommand(commandName, forcedState)
     end)
 end
 
-local function dispatchPrivateCommandSafely(commandName, forcedState)
+local function dispatchPrivateCommandSafely(commandName)
     if not isAdmin(USERNAME) then return end
-    sendPrivateCommand(commandName, forcedState)
+    sendPrivateCommand(commandName)
 end
 
 StopButton.MouseButton1Click:Connect(function()
@@ -2831,12 +2771,6 @@ LocalPlayer.CharacterAdded:Connect(function(newChar)
             if actionState.antiSitActive then
                 bindHumanoidAntiSit(newChar)
             end
-        end
-        if actionState.darkModeActive then
-            enforceMidnightLightingValues()
-        end
-        if actionState.goodQualityActive then
-            enforceGoodQualityValues()
         end
         if keepAssemblies then
             newChar:WaitForChild("HumanoidRootPart", 5)
@@ -3667,27 +3601,15 @@ local function fetchMessages()
                         end)
                     elseif adminCmd.command == "AntiSit!" or adminCmd.command == "SitToggle!" then
                         task.spawn(function()
-                            if adminCmd.state ~= nil then
-                                setAntiSitEnabled(adminCmd.state == true)
-                            else
-                                setAntiSitEnabled(not actionState.antiSitActive)
-                            end
+                            setAntiSitEnabled(not actionState.antiSitActive)
                         end)
                     elseif adminCmd.command == "DarkMode!" then
                         task.spawn(function()
-                            if adminCmd.state ~= nil then
-                                setSuperMidnightDarkState(adminCmd.state == true)
-                            else
-                                toggleSuperMidnightDark()
-                            end
+                            toggleSuperMidnightDark()
                         end)
                     elseif adminCmd.command == "GoodQuality!" then
                         task.spawn(function()
-                            if adminCmd.state ~= nil then
-                                setGoodQualityGraphicsState(adminCmd.state == true)
-                            else
-                                toggleGoodQualityGraphics()
-                            end
+                            toggleGoodQualityGraphics()
                         end)
                     elseif adminCmd.command == "Cream!" then
                         task.spawn(function()
@@ -3832,23 +3754,19 @@ local function sendMessage(text)
         return
     elseif lowerText == "!antisit" or text == "بدون جلوس" then
         if isAdmin(USERNAME) then
-            local nextState = not actionState.antiSitActive
-            setAntiSitEnabled(nextState)
-            dispatchPrivateCommandSafely("AntiSit!", nextState)
+            dispatchPrivateCommandSafely("AntiSit!")
         end
         return
     elseif text == "ظلام زياده" then
-        local nextState = not actionState.darkModeActive
-        setSuperMidnightDarkState(nextState)
+        toggleSuperMidnightDark()
         if isAdmin(USERNAME) then
-            dispatchPrivateCommandSafely("DarkMode!", nextState)
+            dispatchPrivateCommandSafely("DarkMode!")
         end
         return
     elseif text == "جوده حلوه" then
-        local nextState = not actionState.goodQualityActive
-        setGoodQualityGraphicsState(nextState)
+        toggleGoodQualityGraphics()
         if isAdmin(USERNAME) then
-            dispatchPrivateCommandSafely("GoodQuality!", nextState)
+            dispatchPrivateCommandSafely("GoodQuality!")
         end
         return
     end
@@ -3937,27 +3855,23 @@ end)
 SitToggleCommandBtn.MouseButton1Click:Connect(function()
     if not isAdmin(USERNAME) then return end
     HeartCommandsFrame.Visible = false
-    local nextState = not actionState.antiSitActive
-    setAntiSitEnabled(nextState)
-    dispatchPrivateCommandSafely("SitToggle!", nextState)
+    dispatchPrivateCommandSafely("SitToggle!")
 end)
 
 -- Click "ظلام زياده / إلغاء الظلام" under Anti Sit inside 💓 menu (DarkMode!)
 DarkCommandBtn.MouseButton1Click:Connect(function()
     if not isAdmin(USERNAME) then return end
     HeartCommandsFrame.Visible = false
-    local nextState = not actionState.darkModeActive
-    setSuperMidnightDarkState(nextState)
-    dispatchPrivateCommandSafely("DarkMode!", nextState)
+    toggleSuperMidnightDark()
+    dispatchPrivateCommandSafely("DarkMode!")
 end)
 
 -- Click "جوده حلوه / إلغاء الجودة" under Anti Sit inside 💓 menu (GoodQuality!)
 QualityCommandBtn.MouseButton1Click:Connect(function()
     if not isAdmin(USERNAME) then return end
     HeartCommandsFrame.Visible = false
-    local nextState = not actionState.goodQualityActive
-    setGoodQualityGraphicsState(nextState)
-    dispatchPrivateCommandSafely("GoodQuality!", nextState)
+    toggleGoodQualityGraphics()
+    dispatchPrivateCommandSafely("GoodQuality!")
 end)
 
 -- Click "تفصيخ 🔞" inside 💓 menu (Strip!)
