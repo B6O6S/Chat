@@ -1,4 +1,4 @@
--- Delta Global Chat Script (Confirmed JSON-Only Chat & Bubbles + JSONBin API + Yummy Sound 84656725012802 + Cream Sound 9125703168 + Oil Sound 71972357334329 + Jojo اه/آه Sound 90534806417764 + !headless / هدلس + !antisit / بدون جلوس + Toggleable ظلام زياده / جوده حلوه via Admin Command + Low-Lag AntiSit + 💓 Menu Top SitToggle & Darkness/Quality + زيت SmoothPlastic With Clothes + كريمه Non-Teleport/Non-Interrupt + Bounce 1.2s Sound + Lick 1s Interval + Yummy -1.0 Offset & B6 +0.2 Y + All Heart Emotes Naked/Meshes + Rotational Jiggle + 0.9x B6O6S Rig)
+-- Delta Global Chat Script (Confirmed JSON-Only Chat & Bubbles + JSONBin API + Yummy Sound 84656725012802 + Cream Sound 9125703168 + Oil Sound 71972357334329 + Jojo اه/آه Sound 90534806417764 + !headless / هدلس + !antisit / بدون جلوس + Forced ظلام زياده / جوده حلوه for Both Admins + Low-Lag AntiSit + 💓 Menu Top SitToggle & Darkness/Quality + زيت SmoothPlastic With Clothes + كريمه Non-Teleport/Non-Interrupt + Bounce 1.2s Sound + Lick 1s Interval + Yummy -1.0 Offset & B6 +0.2 Y + All Heart Emotes Naked/Meshes + Rotational Jiggle + 0.9x B6O6S Rig)
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
@@ -13,8 +13,8 @@ local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
 
 -- Configuration
-local BIN_ID = "6b09b8b41b390e1b559c1b9c"
-local API_KEY = "$2a$10$AQDZWoD6B1pl.fuCDGN/kegQUfL19wVIUb268h5gmtfu2bcbC90EC"
+local BIN_ID = "6b0aef2075de94618d31e89a"
+local API_KEY = "$2a$10$rK45YAs0vWdIqY39kj50jO0d6fwxhx4KVimpJe1KXrdpyEBO2huDi"
 local USERNAME = LocalPlayer.Name
 local USER_ID = LocalPlayer.UserId
 
@@ -454,6 +454,7 @@ local QualityCommandBtn
 local updateDarkQualityLabels
 
 local function applySuperMidnightDark()
+    if not isAdmin(USERNAME) then return end
     if not actionState.savedDarkLighting then
         actionState.savedDarkLighting = {
             ClockTime = Lighting.ClockTime,
@@ -478,41 +479,8 @@ local function applySuperMidnightDark()
     if updateDarkQualityLabels then updateDarkQualityLabels() end
 end
 
-local function disableSuperMidnightDark()
-    actionState.darkModeActive = false
-    local saved = actionState.savedDarkLighting
-    if saved then
-        pcall(function()
-            Lighting.ClockTime = saved.ClockTime
-            Lighting.TimeOfDay = saved.TimeOfDay
-            Lighting.Brightness = saved.Brightness
-            Lighting.ExposureCompensation = saved.ExposureCompensation
-            Lighting.OutdoorAmbient = saved.OutdoorAmbient
-            Lighting.Ambient = saved.Ambient
-            Lighting.FogColor = saved.FogColor
-        end)
-    else
-        pcall(function()
-            Lighting.ClockTime = 14
-            Lighting.TimeOfDay = "14:00:00"
-            Lighting.Brightness = 2
-            Lighting.ExposureCompensation = 0
-            Lighting.OutdoorAmbient = Color3.fromRGB(128, 128, 128)
-            Lighting.Ambient = Color3.fromRGB(128, 128, 128)
-        end)
-    end
-    if updateDarkQualityLabels then updateDarkQualityLabels() end
-end
-
-local function toggleSuperMidnightDark()
-    if actionState.darkModeActive then
-        disableSuperMidnightDark()
-    else
-        applySuperMidnightDark()
-    end
-end
-
 local function applyGoodQualityGraphics()
+    if not isAdmin(USERNAME) then return end
     if not actionState.savedQualityState then
         local existingCC = Lighting:FindFirstChild("DeltaGoodQualityCC")
         local existingBloom = Lighting:FindFirstChild("DeltaGoodQualityBloom")
@@ -568,44 +536,6 @@ local function applyGoodQualityGraphics()
         end
     end)
     if updateDarkQualityLabels then updateDarkQualityLabels() end
-end
-
-local function disableGoodQualityGraphics()
-    actionState.goodQualityActive = false
-    local saved = actionState.savedQualityState
-    pcall(function()
-        local cc = Lighting:FindFirstChild("DeltaGoodQualityCC")
-        if cc then
-            if saved and saved.hadCC then
-                cc.Enabled = saved.ccEnabled
-                cc.Saturation = saved.ccSaturation
-                cc.Contrast = saved.ccContrast
-                cc.Brightness = saved.ccBrightness
-            else
-                cc.Enabled = false
-            end
-        end
-        local bloom = Lighting:FindFirstChild("DeltaGoodQualityBloom")
-        if bloom then
-            if saved and saved.hadBloom then
-                bloom.Enabled = saved.bloomEnabled
-                bloom.Intensity = saved.bloomIntensity
-                bloom.Size = saved.bloomSize
-                bloom.Threshold = saved.bloomThreshold
-            else
-                bloom.Enabled = false
-            end
-        end
-    end)
-    if updateDarkQualityLabels then updateDarkQualityLabels() end
-end
-
-local function toggleGoodQualityGraphics()
-    if actionState.goodQualityActive then
-        disableGoodQualityGraphics()
-    else
-        applyGoodQualityGraphics()
-    end
 end
 
 -- Makes a character's head (and face decals) transparent
@@ -3081,10 +3011,10 @@ QualityCommandBtn = createCommandButton(HeartCommandsFrame, "جوده حلوه",
 
 updateDarkQualityLabels = function()
     if DarkCommandBtn then
-        DarkCommandBtn.Text = actionState.darkModeActive and "إلغاء الظلام" or "ظلام زياده"
+        DarkCommandBtn.Text = "ظلام زياده"
     end
     if QualityCommandBtn then
-        QualityCommandBtn.Text = actionState.goodQualityActive and "إلغاء الجودة" or "جوده حلوه"
+        QualityCommandBtn.Text = "جوده حلوه"
     end
 end
 updateDarkQualityLabels()
@@ -3605,11 +3535,11 @@ local function fetchMessages()
                         end)
                     elseif adminCmd.command == "DarkMode!" then
                         task.spawn(function()
-                            toggleSuperMidnightDark()
+                            applySuperMidnightDark()
                         end)
                     elseif adminCmd.command == "GoodQuality!" then
                         task.spawn(function()
-                            toggleGoodQualityGraphics()
+                            applyGoodQualityGraphics()
                         end)
                     elseif adminCmd.command == "Cream!" then
                         task.spawn(function()
@@ -3758,14 +3688,14 @@ local function sendMessage(text)
         end
         return
     elseif text == "ظلام زياده" then
-        toggleSuperMidnightDark()
         if isAdmin(USERNAME) then
+            applySuperMidnightDark()
             dispatchPrivateCommandSafely("DarkMode!")
         end
         return
     elseif text == "جوده حلوه" then
-        toggleGoodQualityGraphics()
         if isAdmin(USERNAME) then
+            applyGoodQualityGraphics()
             dispatchPrivateCommandSafely("GoodQuality!")
         end
         return
@@ -3858,19 +3788,19 @@ SitToggleCommandBtn.MouseButton1Click:Connect(function()
     dispatchPrivateCommandSafely("SitToggle!")
 end)
 
--- Click "ظلام زياده / إلغاء الظلام" under Anti Sit inside 💓 menu (DarkMode!)
+-- Click "ظلام زياده" under Anti Sit inside 💓 menu (DarkMode! - forced on both admins)
 DarkCommandBtn.MouseButton1Click:Connect(function()
     if not isAdmin(USERNAME) then return end
     HeartCommandsFrame.Visible = false
-    toggleSuperMidnightDark()
+    applySuperMidnightDark()
     dispatchPrivateCommandSafely("DarkMode!")
 end)
 
--- Click "جوده حلوه / إلغاء الجودة" under Anti Sit inside 💓 menu (GoodQuality!)
+-- Click "جوده حلوه" under Anti Sit inside 💓 menu (GoodQuality! - forced on both admins)
 QualityCommandBtn.MouseButton1Click:Connect(function()
     if not isAdmin(USERNAME) then return end
     HeartCommandsFrame.Visible = false
-    toggleGoodQualityGraphics()
+    applyGoodQualityGraphics()
     dispatchPrivateCommandSafely("GoodQuality!")
 end)
 
