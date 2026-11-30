@@ -1,0 +1,354 @@
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+
+local Player = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+local CAMERA_OFFSET = Vector3.new(0, 0.95, 0)
+local SENSITIVITY = 0.003
+local TOUCH_SENSITIVITY = 0.004
+local POV_FOV = 90
+
+local BODY_TRANSPARENCY = 0
+local ACCESSORY_TRANSPARENCY = 1
+
+local Character
+local Humanoid
+local Head
+local RootPart
+
+local Yaw = 0
+local Pitch = 0
+
+local ActiveTouch
+local LastTouchPosition
+
+local Enabled = false
+local StopVisible = false
+
+local RENDER_NAME = "DeltaFirstPersonCamera"
+
+local OriginalCameraType
+local OriginalCameraSubject
+local OriginalMouseBehavior
+local OriginalAutoRotate
+local OriginalFOV
+
+-- GUI
+local GUI = Instance.new("ScreenGui")
+GUI.Name = "DeltaPOV"
+GUI.ResetOnSpawn = false
+GUI.IgnoreGuiInset = true
+GUI.Parent = CoreGui
+
+-- POV BUTTON
+local Toggle = Instance.new("TextButton")
+Toggle.Name = "POV"
+Toggle.Size = UDim2.new(0, 110, 0, 38)
+Toggle.Position = UDim2.new(0.5, -232, 0.88, 1.3)
+Toggle.BackgroundColor3 = Color3.fromRGB(22, 22, 25)
+Toggle.Text = "POV"
+Toggle.TextColor3 = Color3.fromRGB(255, 255, 255)
+Toggle.TextSize = 16
+Toggle.Font = Enum.Font.SourceSansBold
+Toggle.BorderSizePixel = 0
+Toggle.AutoButtonColor = false
+Toggle.Visible = false
+Toggle.ZIndex = 50
+Toggle.Parent = GUI
+
+local Corner = Instance.new("UICorner")
+Corner.CornerRadius = UDim.new(0, 8)
+Corner.Parent = Toggle
+
+local Stroke = Instance.new("UIStroke")
+Stroke.Color = Color3.fromRGB(90, 90, 95)
+Stroke.Thickness = 1
+Stroke.Parent = Toggle
+
+local function SetButton()
+	Toggle.BackgroundColor3 = Enabled
+		and Color3.fromRGB(35, 145, 95)
+		or Color3.fromRGB(22, 22, 25)
+end
+
+-- CHARACTER TRANSPARENCY
+local function SetTransparency()
+	if not Character then return end
+
+	for _, object in ipairs(Character:GetDescendants()) do
+		if object:IsA("BasePart") then
+			if object.Name == "Head" then
+				object.LocalTransparencyModifier = 0
+				object.CastShadow = true
+			elseif object.Parent and object.Parent:IsA("Accessory") then
+				object.LocalTransparencyModifier = ACCESSORY_TRANSPARENCY
+				object.CastShadow = true
+			else
+				object.LocalTransparencyModifier = BODY_TRANSPARENCY
+			end
+
+		elseif object:IsA("Decal") and object.Parent == Head then
+			object.Transparency = 1
+		end
+	end
+end
+
+local function RestoreTransparency()
+	if not Character then return end
+
+	for _, object in ipairs(Character:GetDescendants()) do
+		if object:IsA("BasePart") then
+			object.LocalTransparencyModifier = 0
+		elseif object:IsA("Decal") then
+			object.Transparency = 0
+		end
+	end
+end
+
+-- CAMERA ROTATION
+local function UpdateRotation(delta)
+	Yaw = Yaw - delta.X * SENSITIVITY
+
+	Pitch = math.clamp(
+		Pitch - delta.Y * SENSITIVITY,
+		-math.rad(85),
+		math.rad(85)
+	)
+end
+
+-- CAMERA UPDATE
+local function UpdateCamera()
+	if not Enabled or not Head or not Head.Parent then
+		return
+	end
+
+	local rotation =
+		CFrame.Angles(0, Yaw, 0) *
+		CFrame.Angles(Pitch, 0, 0)
+
+	Camera.CFrame =
+		CFrame.new(Head.Position) *
+		rotation *
+		CFrame.new(CAMERA_OFFSET)
+end
+
+-- ENABLE POV
+local function EnablePOV()
+	if Enabled or not Character or not Humanoid or not Head or not RootPart then
+		return
+	end
+
+	Enabled = true
+
+	OriginalCameraType = Camera.CameraType
+	OriginalCameraSubject = Camera.CameraSubject
+	OriginalMouseBehavior = UserInputService.MouseBehavior
+	OriginalAutoRotate = Humanoid.AutoRotate
+	OriginalFOV = Camera.FieldOfView
+
+	Yaw = math.rad(RootPart.Orientation.Y)
+	Pitch = 0
+
+	Humanoid.AutoRotate = true
+
+	Camera.CameraType = Enum.CameraType.Scriptable
+	Camera.FieldOfView = POV_FOV
+
+	UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+
+	SetTransparency()
+
+	RunService:UnbindFromRenderStep(RENDER_NAME)
+
+	RunService:BindToRenderStep(
+		RENDER_NAME,
+		Enum.RenderPriority.Camera.Value + 1,
+		UpdateCamera
+	)
+
+	SetButton()
+end
+
+-- DISABLE POV
+local function DisablePOV()
+	if not Enabled then return end
+
+	Enabled = false
+
+	RunService:UnbindFromRenderStep(RENDER_NAME)
+
+	ActiveTouch = nil
+	LastTouchPosition = nil
+
+	RestoreTransparency()
+
+	if Humanoid and Humanoid.Parent then
+		Humanoid.AutoRotate = OriginalAutoRotate
+	end
+
+	Camera.FieldOfView = OriginalFOV or 70
+	Camera.CameraType = OriginalCameraType or Enum.CameraType.Custom
+
+	if Humanoid and Humanoid.Parent then
+		Camera.CameraSubject = OriginalCameraSubject or Humanoid
+	end
+
+	UserInputService.MouseBehavior =
+		OriginalMouseBehavior or Enum.MouseBehavior.Default
+
+	SetButton()
+end
+
+-- FIND STOP BUTTON
+local function FindStopButton()
+	local success, result = pcall(function()
+		local gui = CoreGui:FindFirstChild("DeltaHugStopGui")
+
+		if not gui then
+			return nil
+		end
+
+		local button = gui:FindFirstChild("StopHugButton")
+
+		if not button or not button:IsA("GuiObject") then
+			return nil
+		end
+
+		if not button.Visible then
+			return nil
+		end
+
+		local parent = button.Parent
+
+		while parent and parent ~= CoreGui do
+			if parent:IsA("GuiObject") and not parent.Visible then
+				return nil
+			end
+
+			parent = parent.Parent
+		end
+
+		if parent ~= CoreGui then
+			return nil
+		end
+
+		return button
+	end)
+
+	if success then
+		return result
+	end
+
+	return nil
+end
+
+-- BUTTON POSITION
+local function UpdateTogglePosition(stopButton)
+	if not stopButton then return end
+
+	Toggle.Size = UDim2.new(0, 110, 0, 38)
+	Toggle.Position = UDim2.new(0.5, -232, 0.88, 1.3)
+	Toggle.AnchorPoint = Vector2.new(0, 0)
+	Toggle.TextSize = 16
+end
+
+-- BUTTON CLICK
+Toggle.MouseButton1Click:Connect(function()
+	if not StopVisible then return end
+
+	if Enabled then
+		DisablePOV()
+	else
+		EnablePOV()
+	end
+end)
+
+-- MOUSE AND TOUCH ROTATION
+UserInputService.InputChanged:Connect(function(input)
+	if not Enabled then return end
+
+	if input.UserInputType == Enum.UserInputType.MouseMovement then
+		if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
+			UpdateRotation(input.Delta)
+		end
+
+	elseif input.UserInputType == Enum.UserInputType.Touch then
+		if input == ActiveTouch and LastTouchPosition then
+			local delta = input.Position - LastTouchPosition
+
+			UpdateRotation(
+				delta * (TOUCH_SENSITIVITY / SENSITIVITY)
+			)
+
+			LastTouchPosition = input.Position
+		end
+	end
+end)
+
+UserInputService.InputBegan:Connect(function(input)
+	if not Enabled then return end
+
+	if input.UserInputType == Enum.UserInputType.Touch then
+		if ActiveTouch == nil then
+			ActiveTouch = input
+			LastTouchPosition = input.Position
+		end
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input == ActiveTouch then
+		ActiveTouch = nil
+		LastTouchPosition = nil
+	end
+end)
+
+-- CHARACTER SETUP
+local function SetupCharacter(character)
+	if Enabled then
+		DisablePOV()
+	end
+
+	Character = character
+	Humanoid = character:WaitForChild("Humanoid")
+	Head = character:WaitForChild("Head")
+	RootPart = character:WaitForChild("HumanoidRootPart")
+
+	StopVisible = false
+	Toggle.Visible = false
+
+	SetButton()
+end
+
+Player.CharacterAdded:Connect(SetupCharacter)
+
+if Player.Character then
+	SetupCharacter(Player.Character)
+end
+
+-- STOP BUTTON DETECTION
+task.spawn(function()
+	while true do
+		task.wait(0.1)
+
+		local stopButton = FindStopButton()
+		local Found = stopButton ~= nil
+
+		if Found then
+			UpdateTogglePosition(stopButton)
+		end
+
+		if Found ~= StopVisible then
+			StopVisible = Found
+			Toggle.Visible = Found
+
+			if not Found and Enabled then
+				DisablePOV()
+			end
+		end
+	end
+end)
