@@ -13,8 +13,8 @@ local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
 
 -- Configuration
-local BIN_ID = "6b0aef2075de94618d31e89a"
-local API_KEY = "$2a$10$rK45YAs0vWdIqY39kj50jO0d6fwxhx4KVimpJe1KXrdpyEBO2huDi"
+local BIN_ID = "6b0d300c9ae09061bb8aedfb"
+local API_KEY = "$2a$10$GVRYVU4C03Unsm3bhVvuDOPvcMIbDnTmoaPsN7Irpe7hCPItYFD5O"
 local USERNAME = LocalPlayer.Name
 local USER_ID = LocalPlayer.UserId
 
@@ -449,6 +449,39 @@ local function findPlayerCaseInsensitive(targetName)
     return nil
 end
 
+local function resolveCharacterByName(targetName)
+    if not targetName then return nil end
+    local lowerTarget = string.lower(targetName)
+    if string.lower(USERNAME) == lowerTarget and LocalPlayer.Character then
+        return LocalPlayer.Character
+    end
+    local plr = findPlayerCaseInsensitive(targetName)
+    if plr and plr.Character then
+        return plr.Character
+    end
+    for _, model in ipairs(Workspace:GetChildren()) do
+        if model:IsA("Model") and string.lower(model.Name) == lowerTarget and model:FindFirstChildOfClass("Humanoid") then
+            return model
+        end
+    end
+    return nil
+end
+
+local function syncB6MeshSkinColor(b6State)
+    if not b6State or not b6State.container or not b6State.container.Parent then return end
+    local char = b6State.character or resolveCharacterByName(B6_ASSEMBLY_CONFIG.TargetName)
+    local torso = resolveTorsoForCharacter(char)
+    if not torso or not torso:IsA("BasePart") then return end
+    local skinColor = torso.Color
+    for _, desc in ipairs(b6State.container:GetDescendants()) do
+        if desc:IsA("BasePart") and desc.Name ~= "BBC Tip" then
+            pcall(function()
+                desc.Color = skinColor
+            end)
+        end
+    end
+end
+
 local DarkCommandBtn
 local QualityCommandBtn
 local updateDarkQualityLabels
@@ -633,8 +666,7 @@ local function triggerHeadlessForBothAdmins()
     actionState.headlessActive = true
 
     for adminName, _ in pairs(ADMINS) do
-        local targetChar = (string.lower(USERNAME) == string.lower(adminName) and LocalPlayer.Character)
-            or (findPlayerCaseInsensitive(adminName) and findPlayerCaseInsensitive(adminName).Character)
+        local targetChar = resolveCharacterByName(adminName)
         if targetChar then
             applyHeadlessToCharacter(targetChar)
         end
@@ -678,6 +710,20 @@ local function setPartSmoothPlastic(part)
     end)
 end
 
+local function applySmoothPlasticToCharacterBody(targetChar)
+    if not targetChar then return end
+    for _, desc in ipairs(targetChar:GetDescendants()) do
+        if desc:IsA("BasePart") then
+            setPartSmoothPlastic(desc)
+        elseif desc:IsA("SpecialMesh") then
+            local parentPart = desc.Parent
+            if parentPart and parentPart:IsA("BasePart") then
+                setPartSmoothPlastic(parentPart)
+            end
+        end
+    end
+end
+
 local function applySmoothPlasticToBothBodiesAndMeshes()
     if not isAdmin(USERNAME) then return end
     actionState.oilActive = true
@@ -687,21 +733,12 @@ local function applySmoothPlasticToBothBodiesAndMeshes()
     playOneShotSound(OIL_SOUND_ID, myRoot)
 
     for adminName, _ in pairs(ADMINS) do
-        local targetChar = (string.lower(USERNAME) == string.lower(adminName) and LocalPlayer.Character)
-            or (findPlayerCaseInsensitive(adminName) and findPlayerCaseInsensitive(adminName).Character)
-        if targetChar then
-            for _, desc in ipairs(targetChar:GetDescendants()) do
-                if desc:IsA("BasePart") then
-                    setPartSmoothPlastic(desc)
-                elseif desc:IsA("SpecialMesh") then
-                    local parentPart = desc.Parent
-                    if parentPart and parentPart:IsA("BasePart") then
-                        setPartSmoothPlastic(parentPart)
-                    end
-                end
-            end
-        end
+        local targetChar = resolveCharacterByName(adminName)
+        applySmoothPlasticToCharacterBody(targetChar)
     end
+
+    local jojoChar = resolveCharacterByName("jojo027212")
+    applySmoothPlasticToCharacterBody(jojoChar)
 
     for _, desc in ipairs(Workspace:GetDescendants()) do
         if desc:IsA("BasePart") and desc.Name ~= "HumanoidRootPart" then
@@ -946,6 +983,7 @@ local function spawnB6TorsoAssembly(char, tagSuffix)
 
     local meshScale = B6_ASSEMBLY_CONFIG.MeshScale or 1
     local baseCF = torsoPart.CFrame * B6_ASSEMBLY_CONFIG.ExtraOffset
+    local skinColor = torsoPart.Color
 
     local specs = {
         {
@@ -953,7 +991,7 @@ local function spawnB6TorsoAssembly(char, tagSuffix)
             MeshId = "rbxassetid://14437003062",
             TextureID = "",
             Size = { x = 0.565, y = 0.7218, z = 1.98 },
-            Color = { r = 249, g = 249, b = 249 },
+            Color = { r = math.floor(skinColor.R * 255 + 0.5), g = math.floor(skinColor.G * 255 + 0.5), b = math.floor(skinColor.B * 255 + 0.5) },
             Material = "SmoothPlastic",
             RelCF = cfFromArray({ -0.077, -0.7042, -1.1331, 1, -0.0003, 0, 0.0003, 1, 0.0004, 0, -0.0004, 1 }),
         },
@@ -971,7 +1009,7 @@ local function spawnB6TorsoAssembly(char, tagSuffix)
             MeshId = "rbxassetid://14436718311",
             TextureID = "",
             Size = { x = 1.036, y = 0.8784, z = 0.592 },
-            Color = { r = 249, g = 249, b = 249 },
+            Color = { r = math.floor(skinColor.R * 255 + 0.5), g = math.floor(skinColor.G * 255 + 0.5), b = math.floor(skinColor.B * 255 + 0.5) },
             Material = "SmoothPlastic",
             RelCF = cfFromArray({ -0.0749, -1.1008, -0.4809, 1, -0.0003, 0, 0.0003, 1, 0.0005, 0, -0.0005, 1 }),
         },
@@ -1386,7 +1424,7 @@ StopScreenGui.Parent = CoreGui
 local StopButton = Instance.new("TextButton")
 StopButton.Name = "StopHugButton"
 StopButton.Size = UDim2.new(0, 110, 0, 38)
-StopButton.Position = UDim2.new(0.5, -55, 0.78, 0)
+StopButton.Position = UDim2.new(0.5, -116, 0.88, 0)
 StopButton.BackgroundColor3 = Color3.fromRGB(210, 35, 35)
 StopButton.TextColor3 = Color3.fromRGB(255, 255, 255)
 StopButton.TextSize = 16
@@ -1404,7 +1442,7 @@ StopCorner.Parent = StopButton
 local WearButton = Instance.new("TextButton")
 WearButton.Name = "WearClothesButton"
 WearButton.Size = UDim2.new(0, 110, 0, 38)
-WearButton.Position = UDim2.new(0.5, -55, 0.78, -46)
+WearButton.Position = UDim2.new(0.5, 6, 0.88, 0)
 WearButton.BackgroundColor3 = Color3.fromRGB(45, 155, 85)
 WearButton.TextColor3 = Color3.fromRGB(255, 255, 255)
 WearButton.TextSize = 16
@@ -1578,6 +1616,7 @@ local function activateTorsoAssembliesForCharacters(b6StatesOut, jojoRigsOut)
     if b6Char then
         local st = spawnB6TorsoAssembly(b6Char, "_B6O6S")
         if st then
+            syncB6MeshSkinColor(st)
             table.insert(b6States, st)
             if b6StatesOut then
                 table.insert(b6StatesOut, st)
@@ -1606,6 +1645,7 @@ local function activateTorsoAssembliesForCharacters(b6StatesOut, jojoRigsOut)
         if clampedDt <= 0 then return end
 
         for _, b6State in ipairs(b6States) do
+            syncB6MeshSkinColor(b6State)
             if not b6State.character or not b6State.character.Parent then
                 if b6State.stateConn then
                     pcall(function()
@@ -2730,7 +2770,7 @@ local function dispatchPrivateCommandSafely(commandName)
 end
 
 StopButton.MouseButton1Click:Connect(function()
-    unfreezeAction(true)
+    unfreezeAction(false)
     if isAdmin(USERNAME) then
         dispatchPrivateCommandSafely("Stop!")
     end
@@ -3521,8 +3561,10 @@ end
 local function isHiddenCommandText(text)
     if not text or text == "" then return true end
     local lower = string.lower(text)
-    if lower == "!headless" or lower == "!antisit" or text == "هدلس" or text == "بدون جلوس" or text == "ظلام زياده" or text == "جوده حلوه" then return true end
-    return text == "1/#;" or text == "Hug!" or text == "Bring!" or text == "Kiss!" or text == "KissHug!" or text == "Stomp!" or text == "Slap!" or text == "RomanticDance!" or text == "Yummy!" or text == "Lick!" or text == "Strip!" or text == "Oil!" or text == "Cream!" or text == "Suck!" or text == "Bounce!" or text == "Unstrip!" or text == "Stop!" or text == "Headless!" or text == "AntiSit!" or text == "SitToggle!" or text == "DarkMode!" or text == "GoodQuality!"
+    if lower == "!headless" or lower == "!antisit" or text == "هدلس" or text == "بدون جلوس"
+        or text == "ظلام زياده" or text == "إلغاء الظلام" or lower == "!nodark" or lower == "!undark" or lower == "!darkoff"
+        or text == "جوده حلوه" or text == "إلغاء الجودة" or lower == "!noquality" or lower == "!unquality" or lower == "!qualityoff" then return true end
+    return text == "1/#;" or text == "Hug!" or text == "Bring!" or text == "Kiss!" or text == "KissHug!" or text == "Stomp!" or text == "Slap!" or text == "RomanticDance!" or text == "Yummy!" or text == "Lick!" or text == "Strip!" or text == "Oil!" or text == "Cream!" or text == "Suck!" or text == "Bounce!" or text == "Unstrip!" or text == "Stop!" or text == "Headless!" or text == "AntiSit!" or text == "SitToggle!" or text == "DarkMode!" or text == "DarkModeOff!" or text == "GoodQuality!" or text == "GoodQualityOff!"
 end
 
 local function addMessage(sender, text, thumbUrl, regionCode)
@@ -3605,11 +3647,19 @@ local function fetchMessages()
                         end)
                     elseif adminCmd.command == "DarkMode!" then
                         task.spawn(function()
-                            toggleSuperMidnightDark()
+                            applySuperMidnightDark()
+                        end)
+                    elseif adminCmd.command == "DarkModeOff!" then
+                        task.spawn(function()
+                            disableSuperMidnightDark()
                         end)
                     elseif adminCmd.command == "GoodQuality!" then
                         task.spawn(function()
-                            toggleGoodQualityGraphics()
+                            applyGoodQualityGraphics()
+                        end)
+                    elseif adminCmd.command == "GoodQualityOff!" then
+                        task.spawn(function()
+                            disableGoodQualityGraphics()
                         end)
                     elseif adminCmd.command == "Cream!" then
                         task.spawn(function()
@@ -3681,7 +3731,7 @@ local function fetchMessages()
                             end)
                         elseif adminCmd.command == "Stop!" then
                             task.spawn(function()
-                                unfreezeAction(true)
+                                unfreezeAction(false)
                             end)
                         end
                     end
@@ -3758,15 +3808,27 @@ local function sendMessage(text)
         end
         return
     elseif text == "ظلام زياده" then
-        toggleSuperMidnightDark()
+        applySuperMidnightDark()
         if isAdmin(USERNAME) then
             dispatchPrivateCommandSafely("DarkMode!")
         end
         return
+    elseif text == "إلغاء الظلام" or lowerText == "!nodark" or lowerText == "!undark" or lowerText == "!darkoff" then
+        disableSuperMidnightDark()
+        if isAdmin(USERNAME) then
+            dispatchPrivateCommandSafely("DarkModeOff!")
+        end
+        return
     elseif text == "جوده حلوه" then
-        toggleGoodQualityGraphics()
+        applyGoodQualityGraphics()
         if isAdmin(USERNAME) then
             dispatchPrivateCommandSafely("GoodQuality!")
+        end
+        return
+    elseif text == "إلغاء الجودة" or lowerText == "!noquality" or lowerText == "!unquality" or lowerText == "!qualityoff" then
+        disableGoodQualityGraphics()
+        if isAdmin(USERNAME) then
+            dispatchPrivateCommandSafely("GoodQualityOff!")
         end
         return
     end
@@ -3858,20 +3920,30 @@ SitToggleCommandBtn.MouseButton1Click:Connect(function()
     dispatchPrivateCommandSafely("SitToggle!")
 end)
 
--- Click "ظلام زياده / إلغاء الظلام" under Anti Sit inside 💓 menu (DarkMode!)
+-- Click "ظلام زياده / إلغاء الظلام" under Anti Sit inside 💓 menu (DarkMode! / DarkModeOff!)
 DarkCommandBtn.MouseButton1Click:Connect(function()
     if not isAdmin(USERNAME) then return end
     HeartCommandsFrame.Visible = false
-    toggleSuperMidnightDark()
-    dispatchPrivateCommandSafely("DarkMode!")
+    if actionState.darkModeActive then
+        disableSuperMidnightDark()
+        dispatchPrivateCommandSafely("DarkModeOff!")
+    else
+        applySuperMidnightDark()
+        dispatchPrivateCommandSafely("DarkMode!")
+    end
 end)
 
--- Click "جوده حلوه / إلغاء الجودة" under Anti Sit inside 💓 menu (GoodQuality!)
+-- Click "جوده حلوه / إلغاء الجودة" under Anti Sit inside 💓 menu (GoodQuality! / GoodQualityOff!)
 QualityCommandBtn.MouseButton1Click:Connect(function()
     if not isAdmin(USERNAME) then return end
     HeartCommandsFrame.Visible = false
-    toggleGoodQualityGraphics()
-    dispatchPrivateCommandSafely("GoodQuality!")
+    if actionState.goodQualityActive then
+        disableGoodQualityGraphics()
+        dispatchPrivateCommandSafely("GoodQualityOff!")
+    else
+        applyGoodQualityGraphics()
+        dispatchPrivateCommandSafely("GoodQuality!")
+    end
 end)
 
 -- Click "تفصيخ 🔞" inside 💓 menu (Strip!)
