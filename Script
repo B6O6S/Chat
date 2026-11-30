@@ -1,4 +1,4 @@
--- Delta Global Chat Script (Confirmed JSON-Only Chat & Bubbles + JSONBin API + Yummy Sound 84656725012802 + Cream Sound 9125703168 + Oil Sound 71972357334329 + Jojo اه/آه Sound 90534806417764 + !headless / هدلس + !antisit / بدون جلوس + Toggleable ظلام زياده / جوده حلوه via Admin Command + Low-Lag AntiSit + 💓 Menu Top SitToggle & Darkness/Quality + زيت SmoothPlastic With Clothes + كريمه Non-Teleport/Non-Interrupt + Bounce 1.2s Sound + Lick 1s Interval + Yummy -1.0 Offset & B6 +0.2 Y + All Heart Emotes Naked/Meshes + Rotational Jiggle + 0.9x B6O6S Rig)
+-- Delta Global Chat Script (Confirmed JSON-Only Chat & Bubbles + JSONBin API + Yummy Sound 84656725012802 + Cream Sound 9125703168 + Oil Sound 71972357334329 + Jojo اه/آه Sound 90534806417764 + !headless / هدلس + !antisit / بدون جلوس + Toggleable ظلام زياده / جوده حلوه via Admin Command + Low-Lag AntiSit + 💓 Menu Top SitToggle & Darkness/Quality + زيت SmoothPlastic 0.15 Reflectance With Clothes + كريمه Non-Teleport/Non-Interrupt + Bounce 1.2s Sound + Lick 1s Interval + Yummy -1.0 Offset & B6 +0.2 Y + All Heart Emotes Naked/Meshes + Rotational Jiggle + 0.9x B6O6S Rig + Dedicated Top Bar + No Command Emojis)
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
@@ -18,9 +18,9 @@ local API_KEY = "$2a$10$GVRYVU4C03Unsm3bhVvuDOPvcMIbDnTmoaPsN7Irpe7hCPItYFD5O"
 local USERNAME = LocalPlayer.Name
 local USER_ID = LocalPlayer.UserId
 
--- Polling intervals (seconds) to conserve JSONBin requests
-local POLL_INTERVAL_OPEN = 3.5
-local POLL_INTERVAL_CLOSED = 8.0
+-- Polling intervals (seconds) to balance responsiveness and JSONBin requests
+local POLL_INTERVAL_OPEN = 1.5
+local POLL_INTERVAL_CLOSED = 5.0
 local ANTI_SIT_SYNC_INTERVAL = 0.65
 
 -- Permanent background transparency for Settings and Commands menus
@@ -537,14 +537,6 @@ local function disableSuperMidnightDark()
     if updateDarkQualityLabels then updateDarkQualityLabels() end
 end
 
-local function toggleSuperMidnightDark()
-    if actionState.darkModeActive then
-        disableSuperMidnightDark()
-    else
-        applySuperMidnightDark()
-    end
-end
-
 local function applyGoodQualityGraphics()
     if not actionState.savedQualityState then
         local existingCC = Lighting:FindFirstChild("DeltaGoodQualityCC")
@@ -633,14 +625,6 @@ local function disableGoodQualityGraphics()
     if updateDarkQualityLabels then updateDarkQualityLabels() end
 end
 
-local function toggleGoodQualityGraphics()
-    if actionState.goodQualityActive then
-        disableGoodQualityGraphics()
-    else
-        applyGoodQualityGraphics()
-    end
-end
-
 -- Makes a character's head (and face decals) transparent
 local function applyHeadlessToCharacter(character)
     if not character then return end
@@ -699,14 +683,20 @@ local function playOneShotSound(soundId, rootPart)
     end)
 end
 
+local OIL_REFLECTANCE = 0.15
+
 local function setPartSmoothPlastic(part)
     if not part or not part:IsA("BasePart") then return end
     if part.Name == "HumanoidRootPart" then return end
     if actionState.savedMaterials[part] == nil then
-        actionState.savedMaterials[part] = part.Material
+        actionState.savedMaterials[part] = {
+            Material = part.Material,
+            Reflectance = part.Reflectance
+        }
     end
     pcall(function()
         part.Material = Enum.Material.SmoothPlastic
+        part.Reflectance = OIL_REFLECTANCE
     end)
 end
 
@@ -758,10 +748,19 @@ end
 
 local function clearSmoothPlasticFromBodiesAndMeshes()
     actionState.oilActive = false
-    for part, origMat in pairs(actionState.savedMaterials) do
+    for part, origState in pairs(actionState.savedMaterials) do
         if part and part.Parent and part:IsA("BasePart") then
             pcall(function()
-                part.Material = origMat
+                if type(origState) == "table" then
+                    if origState.Material then
+                        part.Material = origState.Material
+                    end
+                    if origState.Reflectance ~= nil then
+                        part.Reflectance = origState.Reflectance
+                    end
+                else
+                    part.Material = origState
+                end
             end)
         end
     end
@@ -2664,7 +2663,7 @@ local function showPlayerChatBubble(playerName, text)
     end)
 end
 
--- JSONBin Request & Serialized Write Queue (no duplicate retries)
+-- JSONBin Request & Serialized Write Queue (fast single-PUT write)
 local cachedBinRecord = {
     messages = {},
     adminCommand = nil
@@ -2723,7 +2722,6 @@ local function enqueueBinMutation(mutateFn, onComplete)
             local onCompleteFn = entry.onComplete
             local wroteOk = false
             pcall(function()
-                fetchLatestBinRecord()
                 local nextPayload = fn(cachedBinRecord)
                 if type(nextPayload) == "table" then
                     cachedBinRecord.messages = nextPayload.messages or cachedBinRecord.messages
@@ -2979,6 +2977,22 @@ UIStroke.Thickness = 2
 UIStroke.ZIndex = 4
 UIStroke.Parent = MainFrame
 
+-- Dedicated Top Bar for Emojis: 💓, 👤, ⚙️, 🔓
+local TopBar = Instance.new("Frame")
+TopBar.Name = "TopBar"
+TopBar.Size = UDim2.new(1, 0, 0, 30)
+TopBar.Position = UDim2.new(0, 0, 0, 0)
+TopBar.BackgroundColor3 = Color3.fromRGB(18, 18, 18)
+TopBar.BackgroundTransparency = 0.35
+TopBar.BorderSizePixel = 0
+TopBar.Active = true
+TopBar.ZIndex = 4
+TopBar.Parent = MainFrame
+
+local TopBarCorner = Instance.new("UICorner")
+TopBarCorner.CornerRadius = UDim.new(0, 6)
+TopBarCorner.Parent = TopBar
+
 -- Settings Menu Frame (Permanent transparent background)
 local SettingsFrame = Instance.new("ScrollingFrame")
 SettingsFrame.Size = UDim2.new(0, 175, 1, 0)
@@ -3071,7 +3085,7 @@ HeartCommandsTitle.BackgroundTransparency = 1
 HeartCommandsTitle.TextColor3 = Color3.fromRGB(240, 240, 240)
 HeartCommandsTitle.TextSize = 11
 HeartCommandsTitle.Font = Enum.Font.SourceSansBold
-HeartCommandsTitle.Text = "💓"
+HeartCommandsTitle.Text = "Heart Commands"
 HeartCommandsTitle.ZIndex = 26
 HeartCommandsTitle.Parent = HeartCommandsFrame
 applyThinBlackOutline(HeartCommandsTitle, 1)
@@ -3105,7 +3119,7 @@ local HugCommandBtn = createCommandButton(CommandsFrame, "حضن", 62)
 local KissCommandBtn = createCommandButton(CommandsFrame, "شفشفه", 96)
 local StompCommandBtn = createCommandButton(CommandsFrame, "دعس", 130)
 local KissHugCommandBtn = createCommandButton(CommandsFrame, "شفشفه بالحضن", 164)
-local SlapCommandBtn = createCommandButton(CommandsFrame, "تصفيق 👋", 198)
+local SlapCommandBtn = createCommandButton(CommandsFrame, "تصفيق", 198)
 local RomanticDanceCommandBtn = createCommandButton(CommandsFrame, "رقصه رومانسية", 232)
 
 SitToggleCommandBtn = createCommandButton(HeartCommandsFrame, "Anti Sit", 28)
@@ -3129,10 +3143,10 @@ updateDarkQualityLabels = function()
 end
 updateDarkQualityLabels()
 
-local StripCommandBtn = createCommandButton(HeartCommandsFrame, "تفصيخ 🔞", 130)
+local StripCommandBtn = createCommandButton(HeartCommandsFrame, "تفصيخ", 130)
 local OilCommandBtn = createCommandButton(HeartCommandsFrame, "زيت", 164)
-local LickCommandBtn = createCommandButton(HeartCommandsFrame, "لحس 🍑👅", 198)
-local YummyCommandBtn = createCommandButton(HeartCommandsFrame, "يميمي 🍆🍑", 232)
+local LickCommandBtn = createCommandButton(HeartCommandsFrame, "لحس", 198)
+local YummyCommandBtn = createCommandButton(HeartCommandsFrame, "يميمي", 232)
 local CreamCommandBtn = createCommandButton(HeartCommandsFrame, "كريمه", 266)
 local SuckCommandBtn = createCommandButton(HeartCommandsFrame, "مص", 300)
 local BounceCommandBtn = createCommandButton(HeartCommandsFrame, "نقز", 334)
@@ -3342,49 +3356,50 @@ romanticToggleBtn.MouseButton1Click:Connect(function()
     saveSettingsFile()
 end)
 
--- Lock Button (Emoji Toggle)
-local LockButton = Instance.new("TextButton")
-LockButton.Size = UDim2.new(0, 24, 0, 24)
-LockButton.Position = UDim2.new(1, -28, 0, 4)
-LockButton.BackgroundTransparency = 1
-LockButton.Text = isLocked and "🔒" or "🔓"
-LockButton.TextSize = 14
-LockButton.Active = true
-LockButton.ZIndex = 5
-LockButton.Parent = MainFrame
-
--- Settings Button
-local SettingsButton = Instance.new("TextButton")
-SettingsButton.Size = UDim2.new(0, 24, 0, 24)
-SettingsButton.Position = UDim2.new(1, -54, 0, 4)
-SettingsButton.BackgroundTransparency = 1
-SettingsButton.Text = "⚙️"
-SettingsButton.TextSize = 14
-SettingsButton.Active = true
-SettingsButton.ZIndex = 5
-SettingsButton.Parent = MainFrame
-
--- Commands Button (👤)
-local CommandsButton = Instance.new("TextButton")
-CommandsButton.Size = UDim2.new(0, 24, 0, 24)
-CommandsButton.Position = UDim2.new(1, -80, 0, 4)
-CommandsButton.BackgroundTransparency = 1
-CommandsButton.Text = "👤"
-CommandsButton.TextSize = 14
-CommandsButton.Active = true
-CommandsButton.ZIndex = 5
-CommandsButton.Parent = MainFrame
-
--- Heart Commands Button (💓)
+-- Top Bar Emoji Buttons in order: 💓, 👤, ⚙️, 🔓
 local HeartButton = Instance.new("TextButton")
-HeartButton.Size = UDim2.new(0, 24, 0, 24)
-HeartButton.Position = UDim2.new(1, -106, 0, 4)
+HeartButton.Name = "HeartEmojiButton"
+HeartButton.Size = UDim2.new(0, 26, 0, 26)
+HeartButton.Position = UDim2.new(1, -110, 0, 2)
 HeartButton.BackgroundTransparency = 1
 HeartButton.Text = "💓"
 HeartButton.TextSize = 14
 HeartButton.Active = true
 HeartButton.ZIndex = 5
-HeartButton.Parent = MainFrame
+HeartButton.Parent = TopBar
+
+local CommandsButton = Instance.new("TextButton")
+CommandsButton.Name = "UserEmojiButton"
+CommandsButton.Size = UDim2.new(0, 26, 0, 26)
+CommandsButton.Position = UDim2.new(1, -83, 0, 2)
+CommandsButton.BackgroundTransparency = 1
+CommandsButton.Text = "👤"
+CommandsButton.TextSize = 14
+CommandsButton.Active = true
+CommandsButton.ZIndex = 5
+CommandsButton.Parent = TopBar
+
+local SettingsButton = Instance.new("TextButton")
+SettingsButton.Name = "GearEmojiButton"
+SettingsButton.Size = UDim2.new(0, 26, 0, 26)
+SettingsButton.Position = UDim2.new(1, -56, 0, 2)
+SettingsButton.BackgroundTransparency = 1
+SettingsButton.Text = "⚙️"
+SettingsButton.TextSize = 14
+SettingsButton.Active = true
+SettingsButton.ZIndex = 5
+SettingsButton.Parent = TopBar
+
+local LockButton = Instance.new("TextButton")
+LockButton.Name = "LockEmojiButton"
+LockButton.Size = UDim2.new(0, 26, 0, 26)
+LockButton.Position = UDim2.new(1, -29, 0, 2)
+LockButton.BackgroundTransparency = 1
+LockButton.Text = isLocked and "🔒" or "🔓"
+LockButton.TextSize = 14
+LockButton.Active = true
+LockButton.ZIndex = 5
+LockButton.Parent = TopBar
 
 SettingsButton.MouseButton1Click:Connect(function()
     SettingsFrame.Visible = not SettingsFrame.Visible
@@ -3410,15 +3425,16 @@ HeartButton.MouseButton1Click:Connect(function()
     end
 end)
 
--- Invisible Extended Drag Bar (Active = true blocks clicks behind top bar)
+-- Invisible Extended Drag Bar on the left side of TopBar
 local DragBar = Instance.new("TextButton")
-DragBar.Size = UDim2.new(1, -108, 0, 30)
+DragBar.Name = "TopBarDragStrip"
+DragBar.Size = UDim2.new(1, -112, 1, 0)
 DragBar.Position = UDim2.new(0, 0, 0, 0)
 DragBar.BackgroundTransparency = 1
 DragBar.Text = ""
 DragBar.Active = true
 DragBar.ZIndex = 4
-DragBar.Parent = MainFrame
+DragBar.Parent = TopBar
 
 local dragging, dragInput, dragStart, startPos
 
@@ -3498,10 +3514,10 @@ LockButton.MouseButton1Click:Connect(function()
     end
 end)
 
--- Chat Log ScrollingFrame (Active = true blocks clicks behind chat area)
+-- Chat Log ScrollingFrame positioned below the TopBar
 ChatScroll = Instance.new("ScrollingFrame")
-ChatScroll.Size = UDim2.new(1, -16, 1, -50)
-ChatScroll.Position = UDim2.new(0, 8, 0, 6)
+ChatScroll.Size = UDim2.new(1, -16, 1, -78)
+ChatScroll.Position = UDim2.new(0, 8, 0, 34)
 ChatScroll.BackgroundTransparency = 1
 ChatScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
 ChatScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
@@ -3899,7 +3915,7 @@ KissHugCommandBtn.MouseButton1Click:Connect(function()
     dispatchPrivateCommandSafely("KissHug!")
 end)
 
--- Click "تصفيق 👋" inside 👤 Commands menu (Slap!)
+-- Click "تصفيق" inside 👤 Commands menu (Slap!)
 SlapCommandBtn.MouseButton1Click:Connect(function()
     if not isAdmin(USERNAME) then return end
     CommandsFrame.Visible = false
@@ -3946,7 +3962,7 @@ QualityCommandBtn.MouseButton1Click:Connect(function()
     end
 end)
 
--- Click "تفصيخ 🔞" inside 💓 menu (Strip!)
+-- Click "تفصيخ" inside 💓 menu (Strip!)
 StripCommandBtn.MouseButton1Click:Connect(function()
     if not isAdmin(USERNAME) then return end
     HeartCommandsFrame.Visible = false
@@ -3960,14 +3976,14 @@ OilCommandBtn.MouseButton1Click:Connect(function()
     dispatchPrivateCommandSafely("Oil!")
 end)
 
--- Click "لحس 🍑👅" inside 💓 menu (Lick!)
+-- Click "لحس" inside 💓 menu (Lick!)
 LickCommandBtn.MouseButton1Click:Connect(function()
     if not isAdmin(USERNAME) then return end
     HeartCommandsFrame.Visible = false
     dispatchPrivateCommandSafely("Lick!")
 end)
 
--- Click "يميمي 🍆🍑" inside 💓 menu (Yummy!)
+-- Click "يميمي" inside 💓 menu (Yummy!)
 YummyCommandBtn.MouseButton1Click:Connect(function()
     if not isAdmin(USERNAME) then return end
     HeartCommandsFrame.Visible = false
