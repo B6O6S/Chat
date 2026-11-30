@@ -1,4 +1,4 @@
--- Delta Global Chat Script (Confirmed JSON-Only Chat & Bubbles + JSONBin API + Yummy Sound 84656725012802 + Cream Sound 9125703168 + Oil Sound 71972357334329 + Jojo اه/آه Sound 90534806417764 + !headless / هدلس + !antisit / بدون جلوس + Toggleable ظلام زياده / جوده حلوه via Admin Command + Low-Lag AntiSit + 💓 Menu Top SitToggle & Darkness/Quality + زيت SmoothPlastic 0.15 Reflectance With Clothes + كريمه Non-Teleport/Non-Interrupt + Bounce 1.2s Sound + Lick 1s Interval + Yummy -1.0 Offset & B6 +0.2 Y + All Heart Emotes Naked/Meshes + Rotational Jiggle + 0.9x B6O6S Rig + Dedicated Top Bar + No Command Emojis)
+-- Delta Global Chat Script (Confirmed JSON-Only Chat & Bubbles + JSONBin API + Yummy Sound 84656725012802 + Cream Sound 9125703168 + Oil Sound 71972357334329 + Jojo اه/آه Sound 90534806417764 + !headless / هدلس + !antisit / بدون جلوس + Toggleable ظلام زياده / جوده حلوه via Admin Command + Low-Lag AntiSit + 💓 Menu Top SitToggle & Darkness/Quality + زيت SmoothPlastic 0.15 Reflectance With Clothes + كريمه Non-Teleport/Non-Interrupt + Bounce 1.2s Sound + Lick 1s Interval + Yummy -1.0 Offset & B6 +0.2 Y + All Heart Emotes Naked/Meshes + Rotational Jiggle + 0.9x B6O6S Rig + Dedicated Top Bar + No Command Emojis + Updated JSONBin API)
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
@@ -13,8 +13,8 @@ local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
 
 -- Configuration
-local BIN_ID = "6b0d300c9ae09061bb8aedfb"
-local API_KEY = "$2a$10$GVRYVU4C03Unsm3bhVvuDOPvcMIbDnTmoaPsN7Irpe7hCPItYFD5O"
+local BIN_ID = "6b0dc36575de94618d385491"
+local API_KEY = "$2a$10$BsSA8EjjK4HqErIx0L4uaOlHFNsv2FaoKkNOZnkUVjaS0EQAXj0gK"
 local USERNAME = LocalPlayer.Name
 local USER_ID = LocalPlayer.UserId
 
