@@ -1,4 +1,4 @@
--- Delta Global Chat Script (Confirmed JSON-Only Chat & Bubbles + JSONBin API + Yummy Sound 84656725012802 + Cream Sound 9125703168 + Oil Sound 71972357334329 + Jojo اه/آه Sound 90534806417764 + !headless / هدلس + !antisit / بدون جلوس + Toggleable ظلام زياده / جوده حلوه via Admin Command + Low-Lag AntiSit + 💓 Menu Top SitToggle & Darkness/Quality + زيت SmoothPlastic 0.15 Reflectance With Clothes + كريمه Non-Teleport/Non-Interrupt + Bounce 1.2s Sound + Lick 1s Interval + Yummy -1.0 Offset & B6 +0.2 Y + All Heart Emotes Naked/Meshes + Rotational Jiggle + 0.9x B6O6S Rig + Dedicated Top Bar + No Command Emojis + Updated JSONBin API)
+-- Delta Global Chat Script (Separated Commands Bridge + JSONBin 6b0ea14b9ae09061bb8e8af6)
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
@@ -7,8 +7,6 @@ local UserInputService = game:GetService("UserInputService")
 local ChatService = game:GetService("Chat")
 local LocalizationService = game:GetService("LocalizationService")
 local SoundService = game:GetService("SoundService")
-local ContentProvider = game:GetService("ContentProvider")
-local RunService = game:GetService("RunService")
 local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
 
@@ -18,87 +16,34 @@ local API_KEY = "$2a$10$hIouh3oqv3K1oD.j5XDZgu9DnrOmiueDP9FuUji2BmjetJKSK1OSm"
 local USERNAME = LocalPlayer.Name
 local USER_ID = LocalPlayer.UserId
 
--- Polling intervals (seconds) to balance responsiveness and JSONBin requests
 local POLL_INTERVAL_OPEN = 1.5
 local POLL_INTERVAL_CLOSED = 5.0
 local ANTI_SIT_SYNC_INTERVAL = 0.65
-
--- Permanent background transparency for Settings and Commands menus
 local MENU_TRANSPARENCY = 0.65
 
--- Admin & Emote Configuration
 local ADMINS = {
     ["b6o6s"] = true,
     ["jojo027212"] = true
 }
 
-local HUG_EMOTES = {
-    ["b6o6s"] = 125491951751014,
-    ["jojo027212"] = 79076692213299
-}
-
-local KISS_EMOTES = {
-    ["b6o6s"] = 106288898167013,
-    ["jojo027212"] = 112236176039637
-}
-
-local KISS_HUG_EMOTES = {
-    ["b6o6s"] = 112774079992611,
-    ["jojo027212"] = 130792370693637
-}
-
-local STOMP_EMOTES = {
-    ["b6o6s"] = 88789316279851,
-    ["jojo027212"] = 112526812244787
-}
-
-local YUMMY_EMOTES = {
-    ["b6o6s"] = 117367669653012,
-    ["jojo027212"] = 119973148778428
-}
-
-local LICK_EMOTES = {
-    ["b6o6s"] = 130792370693637,
-    ["jojo027212"] = 138760353874506
-}
-
-local SLAP_EMOTES = {
-    ["b6o6s"] = 90425743502387,
-    ["jojo027212"] = 118273721275238
-}
-
-local ROMANTIC_DANCE_EMOTES = {
-    ["b6o6s"] = 123032739590624,
-    ["jojo027212"] = 117498793976482
-}
-
-local SUCK_EMOTES = {
-    ["b6o6s"] = 80714705050002,
-    ["jojo027212"] = 131753090209708
-}
-
-local BOUNCE_EMOTES = {
-    ["b6o6s"] = 88789316279851,
-    ["jojo027212"] = 119027981558449
-}
-
-local KISS_SOUND_ID = "rbxassetid://131368327643370"
-local YUMMY_SOUND_ID = "rbxassetid://84656725012802"
-local LICK_SOUND_ID = "rbxassetid://9114122522"
-local SLAP_SOUND_ID = "rbxassetid://120775155573180"
-local RIP_CLOTHES_SOUND_ID = "rbxassetid://75936211172606"
-local CREAM_SOUND_ID = "rbxassetid://9125703168"
-local OIL_SOUND_ID = "rbxassetid://71972357334329"
 local JOJO_AH_SOUND_ID = "rbxassetid://90534806417764"
-local SUCK_SOUND_ID = "rbxassetid://9120011099"
-local BOUNCE_SOUND_ID = "rbxassetid://87662511352803"
 
 local function isAdmin(name)
     if not name then return false end
     return ADMINS[string.lower(name)] == true
 end
 
--- Function to convert country code to flag emoji
+local function findPlayerCaseInsensitive(targetName)
+    if not targetName then return nil end
+    local lowerTarget = string.lower(targetName)
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if string.lower(plr.Name) == lowerTarget then
+            return plr
+        end
+    end
+    return nil
+end
+
 local function getFlagEmoji(countryCode)
     if not countryCode or #countryCode ~= 2 then return "🌐" end
     countryCode = countryCode:upper()
@@ -112,7 +57,6 @@ local function getFlagEmoji(countryCode)
     return flag ~= "" and flag or "🌐"
 end
 
--- Automatically fetch player region
 local playerRegionCode = "SA"
 pcall(function()
     local countryCode = LocalizationService:GetCountryRegionForPlayerAsync(LocalPlayer)
@@ -126,13 +70,12 @@ local TOGGLE_SAVE_FILE = "DeltaChat_TogglePos.json"
 local LOCK_SAVE_FILE = "DeltaChat_LockState.json"
 local SETTINGS_SAVE_FILE = "DeltaChat_Settings.json"
 
--- Default Settings & Saved Preferences
 local currentSettings = {
-    ScaleFactor = 280,     -- Base Scale Factor
-    TextSize = 12,         -- Text Size
-    Transparency = 0.6,    -- Transparency
-    ShowRegion = true,     -- Show Region Flag
-    RomanticMode = false   -- Romantic Mode
+    ScaleFactor = 280,
+    TextSize = 12,
+    Transparency = 0.6,
+    ShowRegion = true,
+    RomanticMode = false
 }
 
 if writefile and readfile and isfile and isfile(SETTINGS_SAVE_FILE) then
@@ -148,7 +91,6 @@ if writefile and readfile and isfile and isfile(SETTINGS_SAVE_FILE) then
     end
 end
 
--- Load Lock State
 local isLocked = false
 if writefile and readfile and isfile and isfile(LOCK_SAVE_FILE) then
     local success, data = pcall(function()
@@ -159,24 +101,17 @@ if writefile and readfile and isfile and isfile(LOCK_SAVE_FILE) then
     end
 end
 
--- Tracking to show only the latest unique message bubble, private command id, and unread count
 local lastShownMessageId = nil
-local lastProcessedCommandId = nil
 local isInitialLoad = true
 local unreadCount = 0
 
--- Clean up any old chat GUIs
 if CoreGui:FindFirstChild("DeltaChatGui") then
     CoreGui.DeltaChatGui:Destroy()
 end
 if CoreGui:FindFirstChild("DeltaToggleGui") then
     CoreGui.DeltaToggleGui:Destroy()
 end
-if CoreGui:FindFirstChild("DeltaHugStopGui") then
-    CoreGui.DeltaHugStopGui:Destroy()
-end
 
--- Automatically fetch player's headshot thumbnail
 local function getPlayerThumbnail(userId)
     local success, url = pcall(function()
         return Players:GetUserThumbnailAsync(userId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size420x420)
@@ -189,306 +124,46 @@ end
 
 local MY_THUMBNAIL = getPlayerThumbnail(USER_ID)
 
--- Identify available request function for mobile executors
 local httpRequest = (syn and syn.request) or (http and http.request) or request or http__request
-
 if not httpRequest then
     warn("⚠️ Delta Chat Error: Your executor does not support external HTTP requests!")
     return
 end
 
--- Action Freeze / Unfreeze / Pass-Through No-Collision / Platform / Clothes, Assemblies, Hearts, Emote Loops & Sound / STOP & Wear Buttons System
-local actionState = {
-    active = false,
-    stripActive = false,
-    oilActive = false,
-    sequenceId = 0,
-    allowWorldPassThrough = false,
-    baselineWalkSpeed = 16,
-    baselineJumpPower = 50,
-    baselineUseJumpPower = true,
-    partStates = {},
-    worldPartStates = {},
-    hiddenClothes = {},
-    savedMaterials = {},
-    headlessActive = false,
+local function playOneShotSound(soundId, rootPart)
+    if not soundId then return end
+    local sound = Instance.new("Sound")
+    sound.Name = "DeltaIndependentOneShotSound"
+    sound.SoundId = soundId
+    sound.Looped = false
+    sound.Volume = 1
+    sound.Parent = rootPart or SoundService
+    pcall(function() sound:Play() end)
+    sound.Ended:Connect(function()
+        pcall(function() sound:Destroy() end)
+    end)
+    task.delay(5, function()
+        if sound and sound.Parent then
+            pcall(function() sound:Destroy() end)
+        end
+    end)
+end
+
+local localState = {
     darkModeActive = false,
     savedDarkLighting = nil,
     goodQualityActive = false,
     savedQualityState = nil,
     antiSitActive = false,
-    antiSitConn = nil,
     antiSitSeatedConn = nil,
     antiSitDescConn = nil,
     antiSitLoopThread = nil,
-    disabledSeats = {},
-    assembliesActive = false,
-    assemblyRenderConn = nil,
-    poofFolders = {},
-    creamFolder = nil,
-    creamThreads = {},
-    floatPlatform = nil,
-    noclipConnection = nil,
-    activeSound = nil,
-    soundThread = nil,
-    soundLoopConnection = nil,
-    emoteLoopThread = nil,
-    heartFolder = nil,
-    activeHearts = 0
+    disabledSeats = {}
 }
-
-local MAX_KISS_HEARTS = 6
-local POOF_PARTICLE_COUNT = 18
-local POOF_DURATION = 0.5
-local CREAM_PUDDLE_LIFETIME = 30
-local CREAM_PUDDLE_TRANSPARENCY = 0.3
-
--- Standalone Body Part Assembly & Physics Jiggle Config for b6o6s (0.9x Mesh Scale)
-local B6_ASSEMBLY_CONFIG = {
-    TargetName = "b6o6s",
-    FolderName = "SpawnedAssemblyFixed",
-    ForceSpecialMesh = true,
-    MeshScale = 0.9,
-    ExtraOffset = CFrame.identity,
-    Anchored = false,
-
-    JiggleEnabled = true,
-    Stiffness = 180,
-    Damping = 14,
-    Mass = 1.0,
-    RotationJiggleScale = 1.25,
-    JumpBounceScale = 1.6,
-    JumpImpulseStrength = 2.4,
-    MaxTiltRad = 0.55,
-    PivotOffset = Vector3.new(0, -0.75, -0.35),
-}
-
--- DELTA READY ALL BALLS CLIENT-SIDED (ONLY FOR JOJO027212)
-local JOJO_BALL_CONFIG = {
-    FolderName = "SpawnedJojoBallsRig",
-    ReattachOnRespawn = true,
-    SkinBallSize = 0.7,
-    SalmonBallSize = 0.71,
-    SkinOffset = Vector3.new(0, -0.2, 0),
-    SalmonOffset = Vector3.new(-0.69, -0.2, 0),
-    StickDistance = 0.69,
-    SalmonColor = Color3.fromRGB(250, 128, 114),
-    JiggleStiffness = 190,
-    JiggleDamping = 15,
-    MaxJiggleOffset = 0.08,
-    MaxJiggleTilt = 0.28,
-    ExtraBallSettings = {
-        {
-            name1 = "Ball1_V1",
-            name2 = "Ball2_V1",
-            size = 0.7,
-            initialOffset = Vector3.new(-0.3, 0.8, -0.5),
-            stickDistance = 0.69,
-            color = nil,
-        },
-        {
-            name1 = "Ball1_V2",
-            name2 = "Ball2_V2",
-            size = 0.9,
-            initialOffset = Vector3.new(-0.45, 0, 0.5),
-            stickDistance = 0.85,
-            color = nil,
-        },
-        {
-            name1 = "Ball1_V3",
-            name2 = "Ball2_V3",
-            size = 0.3,
-            initialOffset = Vector3.new(-0.3, 0.800000011920929, -0.71),
-            stickDistance = 0.69,
-            color = Color3.fromRGB(250, 128, 114),
-        },
-    }
-}
-
-local function cfFromArray(t)
-    return CFrame.new(
-        t[1], t[2], t[3],
-        t[4], t[5], t[6],
-        t[7], t[8], t[9],
-        t[10], t[11], t[12]
-    )
-end
-
-local function scaleCFramePosition(cf, scale)
-    local pos = cf.Position * scale
-    local rot = cf - cf.Position
-    return CFrame.new(pos) * rot
-end
-
-local function clampVec3(v, maxAbs)
-    return Vector3.new(
-        math.clamp(v.X, -maxAbs, maxAbs),
-        math.clamp(v.Y, -maxAbs, maxAbs),
-        math.clamp(v.Z, -maxAbs, maxAbs)
-    )
-end
-
-local function applyJumpKick(st, directionSign)
-    if not st then
-        return
-    end
-    local kick = B6_ASSEMBLY_CONFIG.JumpImpulseStrength * B6_ASSEMBLY_CONFIG.RotationJiggleScale * directionSign
-    st.rotVel = Vector3.new(
-        math.clamp(st.rotVel.X + kick, -15, 15),
-        st.rotVel.Y,
-        math.clamp(st.rotVel.Z + kick * 0.25, -15, 15)
-    )
-end
-
-local function buildMeshPart(spec, parent, anchored, forceSpecialMesh, meshScale)
-    local scaleFactor = meshScale or 1
-    local size = Vector3.new(spec.Size.x, spec.Size.y, spec.Size.z) * scaleFactor
-    local part
-
-    if not forceSpecialMesh then
-        local ok, mp = pcall(function()
-            local m = Instance.new("MeshPart")
-            m.MeshId = spec.MeshId
-            if spec.TextureID and spec.TextureID ~= "" then
-                m.TextureID = spec.TextureID
-            end
-            m.DoubleSided = spec.DoubleSided == true
-            m.Size = size
-            return m
-        end)
-        if ok and mp then
-            part = mp
-        end
-    end
-
-    if not part then
-        part = Instance.new("Part")
-        part.Size = size
-
-        local mesh = Instance.new("SpecialMesh")
-        mesh.MeshType = Enum.MeshType.FileMesh
-        mesh.MeshId = spec.MeshId
-        if spec.TextureID and spec.TextureID ~= "" then
-            mesh.TextureId = spec.TextureID
-        end
-        mesh.Scale = Vector3.new(scaleFactor, scaleFactor, scaleFactor)
-        mesh.Parent = part
-    end
-
-    part.Size = size
-    part.Name = spec.Name
-    part.Color = Color3.fromRGB(spec.Color.r, spec.Color.g, spec.Color.b)
-    part.Material = Enum.Material[spec.Material] or Enum.Material.SmoothPlastic
-    part.Transparency = spec.Transparency or 0
-    part.LocalTransparencyModifier = 0
-    part.Reflectance = spec.Reflectance or 0
-    part.Massless = spec.Massless == true
-    part.CanCollide = false
-    part.CanTouch = false
-    part.CanQuery = false
-    part.Anchored = anchored
-    part.Parent = parent
-
-    pcall(function()
-        ContentProvider:PreloadAsync({ part })
-    end)
-
-    return part
-end
-
-local function createJojoBall(parent, name, size, color, sideFlat)
-    local ball = Instance.new("Part")
-    ball.Name = name
-    ball.Shape = Enum.PartType.Ball
-    ball.Material = Enum.Material.SmoothPlastic
-    ball.CanCollide = false
-    ball.CanTouch = false
-    ball.CanQuery = false
-    ball.Anchored = true
-    ball.Massless = true
-    ball.Size = sideFlat
-        and Vector3.new(size * 0.3, size, size)
-        or Vector3.new(size, size, size)
-    ball.Color = color
-    ball.Parent = parent
-    return ball
-end
-
-local function weldToPart(name, part0, part1, parentInstance)
-    local weld = Instance.new("Weld")
-    weld.Name = name
-    weld.Part0 = part0
-    weld.Part1 = part1
-    weld.C0 = part0.CFrame:ToObjectSpace(part1.CFrame)
-    weld.C1 = CFrame.identity
-    weld.Parent = parentInstance
-    return weld
-end
-
-local function resolveTorsoForCharacter(char)
-    if not char then
-        return nil
-    end
-    local torso = char:FindFirstChild("Torso")
-    if torso and torso:IsA("BasePart") then
-        return torso
-    end
-    return char:FindFirstChild("UpperTorso")
-        or char:FindFirstChild("LowerTorso")
-        or char:FindFirstChild("HumanoidRootPart")
-end
-
-local function findPlayerCaseInsensitive(targetName)
-    if not targetName then return nil end
-    local lowerTarget = string.lower(targetName)
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if string.lower(plr.Name) == lowerTarget then
-            return plr
-        end
-    end
-    return nil
-end
-
-local function resolveCharacterByName(targetName)
-    if not targetName then return nil end
-    local lowerTarget = string.lower(targetName)
-    if string.lower(USERNAME) == lowerTarget and LocalPlayer.Character then
-        return LocalPlayer.Character
-    end
-    local plr = findPlayerCaseInsensitive(targetName)
-    if plr and plr.Character then
-        return plr.Character
-    end
-    for _, model in ipairs(Workspace:GetChildren()) do
-        if model:IsA("Model") and string.lower(model.Name) == lowerTarget and model:FindFirstChildOfClass("Humanoid") then
-            return model
-        end
-    end
-    return nil
-end
-
-local function syncB6MeshSkinColor(b6State)
-    if not b6State or not b6State.container or not b6State.container.Parent then return end
-    local char = b6State.character or resolveCharacterByName(B6_ASSEMBLY_CONFIG.TargetName)
-    local torso = resolveTorsoForCharacter(char)
-    if not torso or not torso:IsA("BasePart") then return end
-    local skinColor = torso.Color
-    for _, desc in ipairs(b6State.container:GetDescendants()) do
-        if desc:IsA("BasePart") and desc.Name ~= "BBC Tip" then
-            pcall(function()
-                desc.Color = skinColor
-            end)
-        end
-    end
-end
-
-local DarkCommandBtn
-local QualityCommandBtn
-local updateDarkQualityLabels
 
 local function applySuperMidnightDark()
-    if not actionState.savedDarkLighting then
-        actionState.savedDarkLighting = {
+    if not localState.savedDarkLighting then
+        localState.savedDarkLighting = {
             ClockTime = Lighting.ClockTime,
             TimeOfDay = Lighting.TimeOfDay,
             Brightness = Lighting.Brightness,
@@ -498,7 +173,7 @@ local function applySuperMidnightDark()
             FogColor = Lighting.FogColor
         }
     end
-    actionState.darkModeActive = true
+    localState.darkModeActive = true
     pcall(function()
         Lighting.ClockTime = 0.5
         Lighting.TimeOfDay = "00:30:00"
@@ -508,12 +183,11 @@ local function applySuperMidnightDark()
         Lighting.Ambient = Color3.fromRGB(16, 16, 24)
         Lighting.FogColor = Color3.fromRGB(12, 12, 18)
     end)
-    if updateDarkQualityLabels then updateDarkQualityLabels() end
 end
 
 local function disableSuperMidnightDark()
-    actionState.darkModeActive = false
-    local saved = actionState.savedDarkLighting
+    localState.darkModeActive = false
+    local saved = localState.savedDarkLighting
     if saved then
         pcall(function()
             Lighting.ClockTime = saved.ClockTime
@@ -524,24 +198,14 @@ local function disableSuperMidnightDark()
             Lighting.Ambient = saved.Ambient
             Lighting.FogColor = saved.FogColor
         end)
-    else
-        pcall(function()
-            Lighting.ClockTime = 14
-            Lighting.TimeOfDay = "14:00:00"
-            Lighting.Brightness = 2
-            Lighting.ExposureCompensation = 0
-            Lighting.OutdoorAmbient = Color3.fromRGB(128, 128, 128)
-            Lighting.Ambient = Color3.fromRGB(128, 128, 128)
-        end)
     end
-    if updateDarkQualityLabels then updateDarkQualityLabels() end
 end
 
 local function applyGoodQualityGraphics()
-    if not actionState.savedQualityState then
+    if not localState.savedQualityState then
         local existingCC = Lighting:FindFirstChild("DeltaGoodQualityCC")
         local existingBloom = Lighting:FindFirstChild("DeltaGoodQualityBloom")
-        actionState.savedQualityState = {
+        localState.savedQualityState = {
             hadCC = existingCC ~= nil,
             ccEnabled = existingCC and existingCC.Enabled or false,
             ccSaturation = existingCC and existingCC.Saturation or 0,
@@ -554,50 +218,29 @@ local function applyGoodQualityGraphics()
             bloomThreshold = existingBloom and existingBloom.Threshold or 1
         }
     end
-    actionState.goodQualityActive = true
+    localState.goodQualityActive = true
     pcall(function()
-        local cc = Lighting:FindFirstChild("DeltaGoodQualityCC")
-        if not cc then
-            cc = Instance.new("ColorCorrectionEffect")
-            cc.Name = "DeltaGoodQualityCC"
-            cc.Parent = Lighting
-        end
+        local cc = Lighting:FindFirstChild("DeltaGoodQualityCC") or Instance.new("ColorCorrectionEffect")
+        cc.Name = "DeltaGoodQualityCC"
         cc.Enabled = true
         cc.Saturation = 0.50
         cc.Contrast = 0.20
         cc.Brightness = 0
+        cc.Parent = Lighting
 
-        local bloom = Lighting:FindFirstChild("DeltaGoodQualityBloom")
-        if not bloom then
-            bloom = Instance.new("BloomEffect")
-            bloom.Name = "DeltaGoodQualityBloom"
-            bloom.Parent = Lighting
-        end
+        local bloom = Lighting:FindFirstChild("DeltaGoodQualityBloom") or Instance.new("BloomEffect")
+        bloom.Name = "DeltaGoodQualityBloom"
         bloom.Enabled = true
         bloom.Intensity = 0.10
         bloom.Size = 24
         bloom.Threshold = 1
-
-        if UserSettings then
-            local okGame, gameSettings = pcall(function()
-                return UserSettings():GetService("UserGameSettings")
-            end)
-            if okGame and gameSettings then
-                pcall(function()
-                    gameSettings.SavedQualityLevel = Enum.SavedQualitySetting.QualityLevel21
-                end)
-                pcall(function()
-                    gameSettings.SavedQualityLevel = Enum.SavedQualitySetting.Automatic
-                end)
-            end
-        end
+        bloom.Parent = Lighting
     end)
-    if updateDarkQualityLabels then updateDarkQualityLabels() end
 end
 
 local function disableGoodQualityGraphics()
-    actionState.goodQualityActive = false
-    local saved = actionState.savedQualityState
+    localState.goodQualityActive = false
+    local saved = localState.savedQualityState
     pcall(function()
         local cc = Lighting:FindFirstChild("DeltaGoodQualityCC")
         if cc then
@@ -622,172 +265,6 @@ local function disableGoodQualityGraphics()
             end
         end
     end)
-    if updateDarkQualityLabels then updateDarkQualityLabels() end
-end
-
--- Makes a character's head (and face decals) transparent
-local function applyHeadlessToCharacter(character)
-    if not character then return end
-    local head = character:FindFirstChild("Head")
-    if head and head:IsA("BasePart") then
-        pcall(function()
-            head.Transparency = 1
-            head.LocalTransparencyModifier = 1
-        end)
-        for _, desc in ipairs(head:GetDescendants()) do
-            if desc:IsA("Decal") or desc:IsA("Texture") then
-                pcall(function()
-                    desc.Transparency = 1
-                end)
-            end
-        end
-    end
-end
-
--- Applies headless state to both B6O6S and jojo027212 until respawn
-local function triggerHeadlessForBothAdmins()
-    if not isAdmin(USERNAME) then return end
-    actionState.headlessActive = true
-
-    for adminName, _ in pairs(ADMINS) do
-        local targetChar = resolveCharacterByName(adminName)
-        if targetChar then
-            applyHeadlessToCharacter(targetChar)
-        end
-    end
-end
-
--- Plays a standalone one-shot sound without touching actionState.activeSound or any emote sound loop
-local function playOneShotSound(soundId, rootPart)
-    if not soundId then return end
-    local sound = Instance.new("Sound")
-    sound.Name = "DeltaIndependentOneShotSound"
-    sound.SoundId = soundId
-    sound.Looped = false
-    sound.Volume = 1
-    sound.Parent = rootPart or SoundService
-    pcall(function()
-        sound:Play()
-    end)
-    sound.Ended:Connect(function()
-        pcall(function()
-            sound:Destroy()
-        end)
-    end)
-    task.delay(5, function()
-        if sound and sound.Parent then
-            pcall(function()
-                sound:Destroy()
-            end)
-        end
-    end)
-end
-
-local OIL_REFLECTANCE = 0.15
-
-local function setPartSmoothPlastic(part)
-    if not part or not part:IsA("BasePart") then return end
-    if part.Name == "HumanoidRootPart" then return end
-    if actionState.savedMaterials[part] == nil then
-        actionState.savedMaterials[part] = {
-            Material = part.Material,
-            Reflectance = part.Reflectance
-        }
-    end
-    pcall(function()
-        part.Material = Enum.Material.SmoothPlastic
-        part.Reflectance = OIL_REFLECTANCE
-    end)
-end
-
-local function applySmoothPlasticToCharacterBody(targetChar)
-    if not targetChar then return end
-    for _, desc in ipairs(targetChar:GetDescendants()) do
-        if desc:IsA("BasePart") then
-            setPartSmoothPlastic(desc)
-        elseif desc:IsA("SpecialMesh") then
-            local parentPart = desc.Parent
-            if parentPart and parentPart:IsA("BasePart") then
-                setPartSmoothPlastic(parentPart)
-            end
-        end
-    end
-end
-
-local function applySmoothPlasticToBothBodiesAndMeshes()
-    if not isAdmin(USERNAME) then return end
-    actionState.oilActive = true
-
-    local myChar = LocalPlayer.Character
-    local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-    playOneShotSound(OIL_SOUND_ID, myRoot)
-
-    for adminName, _ in pairs(ADMINS) do
-        local targetChar = resolveCharacterByName(adminName)
-        applySmoothPlasticToCharacterBody(targetChar)
-    end
-
-    local jojoChar = resolveCharacterByName("jojo027212")
-    applySmoothPlasticToCharacterBody(jojoChar)
-
-    for _, desc in ipairs(Workspace:GetDescendants()) do
-        if desc:IsA("BasePart") and desc.Name ~= "HumanoidRootPart" then
-            local ancestor = desc.Parent
-            while ancestor do
-                if ancestor.Name == B6_ASSEMBLY_CONFIG.FolderName .. "_B6O6S"
-                    or string.find(ancestor.Name, B6_ASSEMBLY_CONFIG.FolderName, 1, true)
-                    or string.find(ancestor.Name, JOJO_BALL_CONFIG.FolderName, 1, true) then
-                    setPartSmoothPlastic(desc)
-                    break
-                end
-                ancestor = ancestor.Parent
-            end
-        end
-    end
-end
-
-local function clearSmoothPlasticFromBodiesAndMeshes()
-    actionState.oilActive = false
-    for part, origState in pairs(actionState.savedMaterials) do
-        if part and part.Parent and part:IsA("BasePart") then
-            pcall(function()
-                if type(origState) == "table" then
-                    if origState.Material then
-                        part.Material = origState.Material
-                    end
-                    if origState.Reflectance ~= nil then
-                        part.Reflectance = origState.Reflectance
-                    end
-                else
-                    part.Material = origState
-                end
-            end)
-        end
-    end
-    actionState.savedMaterials = {}
-end
-
-local SitToggleCommandBtn
-local updateSitToggleLabel
-
-local function disableSeatPart(seat)
-    if not seat or not (seat:IsA("Seat") or seat:IsA("VehicleSeat")) then return end
-    if actionState.disabledSeats[seat] == nil then
-        actionState.disabledSeats[seat] = seat.Disabled
-    end
-    if not seat.Disabled then
-        pcall(function()
-            seat.Disabled = true
-        end)
-    end
-end
-
-local function disableAllWorkspaceSeats()
-    for _, desc in ipairs(Workspace:GetDescendants()) do
-        if desc:IsA("Seat") or desc:IsA("VehicleSeat") then
-            disableSeatPart(desc)
-        end
-    end
 end
 
 local function ejectCharacterFromSeat(character)
@@ -796,9 +273,7 @@ local function ejectCharacterFromSeat(character)
     if hum then
         pcall(function()
             hum:SetStateEnabled(Enum.HumanoidStateType.Seated, false)
-            if hum.Sit then
-                hum.Sit = false
-            end
+            if hum.Sit then hum.Sit = false end
             if hum:GetState() == Enum.HumanoidStateType.Seated then
                 hum:ChangeState(Enum.HumanoidStateType.Running)
             end
@@ -806,1841 +281,55 @@ local function ejectCharacterFromSeat(character)
     end
 end
 
-local function bindHumanoidAntiSit(char)
-    if not char or not actionState.antiSitActive then return end
-    ejectCharacterFromSeat(char)
-    local hum = char:FindFirstChildOfClass("Humanoid")
-    if hum then
-        pcall(function()
-            hum:SetStateEnabled(Enum.HumanoidStateType.Seated, false)
-        end)
-        if actionState.antiSitSeatedConn then
-            pcall(function()
-                actionState.antiSitSeatedConn:Disconnect()
-            end)
-            actionState.antiSitSeatedConn = nil
-        end
-        actionState.antiSitSeatedConn = hum.Seated:Connect(function(activeSit)
-            if actionState.antiSitActive and activeSit then
-                ejectCharacterFromSeat(char)
-            end
-        end)
-    end
-end
-
-local function stopAntiSit()
-    actionState.antiSitActive = false
-
-    if actionState.antiSitLoopThread then
-        pcall(function()
-            task.cancel(actionState.antiSitLoopThread)
-        end)
-        actionState.antiSitLoopThread = nil
-    end
-    if actionState.antiSitConn then
-        pcall(function()
-            actionState.antiSitConn:Disconnect()
-        end)
-        actionState.antiSitConn = nil
-    end
-    if actionState.antiSitSeatedConn then
-        pcall(function()
-            actionState.antiSitSeatedConn:Disconnect()
-        end)
-        actionState.antiSitSeatedConn = nil
-    end
-    if actionState.antiSitDescConn then
-        pcall(function()
-            actionState.antiSitDescConn:Disconnect()
-        end)
-        actionState.antiSitDescConn = nil
-    end
-
-    for seat, origDisabled in pairs(actionState.disabledSeats) do
-        if seat and seat.Parent then
-            pcall(function()
-                seat.Disabled = origDisabled
-            end)
-        end
-    end
-    actionState.disabledSeats = {}
-
-    local char = LocalPlayer.Character
-    local hum = char and char:FindFirstChildOfClass("Humanoid")
-    if hum then
-        pcall(function()
-            hum:SetStateEnabled(Enum.HumanoidStateType.Seated, true)
-        end)
-    end
-end
-
 local function setAntiSitEnabled(enabled)
-    if not isAdmin(USERNAME) then return end
-
     if not enabled then
-        stopAntiSit()
-        if updateSitToggleLabel then updateSitToggleLabel() end
+        localState.antiSitActive = false
+        if localState.antiSitLoopThread then pcall(function() task.cancel(localState.antiSitLoopThread) end) localState.antiSitLoopThread = nil end
+        if localState.antiSitSeatedConn then pcall(function() localState.antiSitSeatedConn:Disconnect() end) localState.antiSitSeatedConn = nil end
+        if localState.antiSitDescConn then pcall(function() localState.antiSitDescConn:Disconnect() end) localState.antiSitDescConn = nil end
+        for seat, origDisabled in pairs(localState.disabledSeats) do
+            if seat and seat.Parent then pcall(function() seat.Disabled = origDisabled end) end
+        end
+        localState.disabledSeats = {}
+        local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+        if hum then pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Seated, true) end) end
         return
     end
 
-    stopAntiSit()
-    actionState.antiSitActive = true
-    disableAllWorkspaceSeats()
-
-    actionState.antiSitDescConn = Workspace.DescendantAdded:Connect(function(desc)
-        if not actionState.antiSitActive then return end
+    localState.antiSitActive = true
+    for _, desc in ipairs(Workspace:GetDescendants()) do
         if desc:IsA("Seat") or desc:IsA("VehicleSeat") then
-            disableSeatPart(desc)
+            if localState.disabledSeats[desc] == nil then localState.disabledSeats[desc] = desc.Disabled end
+            pcall(function() desc.Disabled = true end)
+        end
+    end
+    localState.antiSitDescConn = Workspace.DescendantAdded:Connect(function(desc)
+        if localState.antiSitActive and (desc:IsA("Seat") or desc:IsA("VehicleSeat")) then
+            if localState.disabledSeats[desc] == nil then localState.disabledSeats[desc] = desc.Disabled end
+            pcall(function() desc.Disabled = true end)
         end
     end)
-
-    bindHumanoidAntiSit(LocalPlayer.Character)
-
-    actionState.antiSitLoopThread = task.spawn(function()
-        while actionState.antiSitActive do
-            local myChar = LocalPlayer.Character
-            if myChar then
-                local hum = myChar:FindFirstChildOfClass("Humanoid")
-                if hum and (hum.Sit or hum:GetState() == Enum.HumanoidStateType.Seated) then
-                    ejectCharacterFromSeat(myChar)
-                end
+    local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+    if hum then
+        pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Seated, false) end)
+        ejectCharacterFromSeat(LocalPlayer.Character)
+    end
+    localState.antiSitLoopThread = task.spawn(function()
+        while localState.antiSitActive do
+            local char = LocalPlayer.Character
+            local h = char and char:FindFirstChildOfClass("Humanoid")
+            if h and (h.Sit or h:GetState() == Enum.HumanoidStateType.Seated) then
+                ejectCharacterFromSeat(char)
             end
             task.wait(ANTI_SIT_SYNC_INTERVAL)
         end
     end)
-
-    if updateSitToggleLabel then updateSitToggleLabel() end
 end
 
--- Teleports whichever player did NOT click the command to the player who clicked it
-local function teleportNonSenderToInitiator(initiatorName)
-    if not initiatorName then return end
-    if string.lower(USERNAME) == string.lower(initiatorName) then return end
-
-    local myChar = LocalPlayer.Character
-    local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-    local senderPlayer = findPlayerCaseInsensitive(initiatorName)
-    local senderRoot = senderPlayer and senderPlayer.Character and senderPlayer.Character:FindFirstChild("HumanoidRootPart")
-
-    if myRoot and senderRoot then
-        local destPos = senderRoot.Position + (senderRoot.CFrame.LookVector * 1.75)
-        myRoot.AssemblyLinearVelocity = Vector3.zero
-        myRoot.AssemblyAngularVelocity = Vector3.zero
-        myRoot.CFrame = CFrame.lookAt(destPos, senderRoot.Position)
-    end
-end
-
-local function destroySpawnedAssemblies()
-    actionState.assembliesActive = false
-
-    if actionState.assemblyRenderConn then
-        pcall(function()
-            actionState.assemblyRenderConn:Disconnect()
-        end)
-        actionState.assemblyRenderConn = nil
-    end
-
-    for _, desc in ipairs(Workspace:GetDescendants()) do
-        if desc:IsA("Folder") or desc:IsA("Model") then
-            if string.find(desc.Name, B6_ASSEMBLY_CONFIG.FolderName, 1, true)
-                or string.find(desc.Name, JOJO_BALL_CONFIG.FolderName, 1, true) then
-                pcall(function()
-                    desc:Destroy()
-                end)
-            end
-        end
-    end
-
-    for _, plr in ipairs(Players:GetPlayers()) do
-        local char = plr.Character
-        if char then
-            local rigFolder = char:FindFirstChild(JOJO_BALL_CONFIG.FolderName)
-            if rigFolder then
-                pcall(function()
-                    rigFolder:Destroy()
-                end)
-            end
-        end
-    end
-end
-
-local function spawnB6TorsoAssembly(char, tagSuffix)
-    local torsoPart = resolveTorsoForCharacter(char)
-    if not torsoPart then
-        return nil
-    end
-
-    local folderName = B6_ASSEMBLY_CONFIG.FolderName .. (tagSuffix or "_B6O6S")
-    local existing = Workspace:FindFirstChild(folderName)
-    if existing then
-        existing:Destroy()
-    end
-
-    local container = Instance.new("Folder")
-    container.Name = folderName
-    container.Parent = Workspace
-
-    local meshScale = B6_ASSEMBLY_CONFIG.MeshScale or 1
-    local baseCF = torsoPart.CFrame * B6_ASSEMBLY_CONFIG.ExtraOffset
-    local skinColor = torsoPart.Color
-
-    local specs = {
-        {
-            Name = "BBC Rod",
-            MeshId = "rbxassetid://14437003062",
-            TextureID = "",
-            Size = { x = 0.565, y = 0.7218, z = 1.98 },
-            Color = { r = math.floor(skinColor.R * 255 + 0.5), g = math.floor(skinColor.G * 255 + 0.5), b = math.floor(skinColor.B * 255 + 0.5) },
-            Material = "SmoothPlastic",
-            RelCF = cfFromArray({ -0.077, -0.7042, -1.1331, 1, -0.0003, 0, 0.0003, 1, 0.0004, 0, -0.0004, 1 }),
-        },
-        {
-            Name = "BBC Tip",
-            MeshId = "rbxassetid://14437018423",
-            TextureID = "",
-            Size = { x = 0.444, y = 0.2817, z = 0.481 },
-            Color = { r = 255, g = 167, b = 169 },
-            Material = "SmoothPlastic",
-            RelCF = cfFromArray({ -0.0601, -0.4499, -1.9712, 1, -0.0003, 0, 0.0003, 1, 0.0004, 0, -0.0004, 1 }),
-        },
-        {
-            Name = "BBC Balls",
-            MeshId = "rbxassetid://14436718311",
-            TextureID = "",
-            Size = { x = 1.036, y = 0.8784, z = 0.592 },
-            Color = { r = math.floor(skinColor.R * 255 + 0.5), g = math.floor(skinColor.G * 255 + 0.5), b = math.floor(skinColor.B * 255 + 0.5) },
-            Material = "SmoothPlastic",
-            RelCF = cfFromArray({ -0.0749, -1.1008, -0.4809, 1, -0.0003, 0, 0.0003, 1, 0.0005, 0, -0.0005, 1 }),
-        },
-    }
-
-    local rodPart = nil
-    local tipPart = nil
-    local rodWeld = nil
-
-    for _, spec in ipairs(specs) do
-        local scaledRelCF = scaleCFramePosition(spec.RelCF, meshScale)
-        local targetCF = baseCF * scaledRelCF
-        local parentForPart = (spec.Name == "BBC Rod") and container or (rodPart or container)
-        local p = buildMeshPart({
-            Name = spec.Name,
-            MeshId = spec.MeshId,
-            TextureID = spec.TextureID,
-            DoubleSided = false,
-            Size = spec.Size,
-            Color = spec.Color,
-            Material = spec.Material,
-            Transparency = 0,
-            Reflectance = 0,
-            Massless = true,
-        }, parentForPart, B6_ASSEMBLY_CONFIG.Anchored, B6_ASSEMBLY_CONFIG.ForceSpecialMesh, meshScale)
-
-        p.CFrame = targetCF
-
-        if spec.Name == "BBC Tip" then
-            tipPart = p
-        end
-
-        if spec.Name == "BBC Rod" then
-            rodPart = p
-            rodWeld = weldToPart("Torso_Rod_Weld", torsoPart, p, p)
-        elseif rodPart then
-            weldToPart("Rod_" .. spec.Name:gsub("%s+", "_") .. "_Weld", rodPart, p, p)
-        end
-    end
-
-    if not rodWeld then
-        pcall(function()
-            container:Destroy()
-        end)
-        return nil
-    end
-
-    local pivotCF = CFrame.new(B6_ASSEMBLY_CONFIG.PivotOffset * meshScale)
-    local relFromPivot = pivotCF:ToObjectSpace(rodWeld.C0)
-
-    local stateObj = {
-        character = char,
-        container = container,
-        anchorPart = torsoPart,
-        rodPart = rodPart,
-        tipPart = tipPart,
-        rodWeld = rodWeld,
-        pivotCF = pivotCF,
-        relFromPivot = relFromPivot,
-        rotOffset = Vector3.zero,
-        rotVel = Vector3.zero,
-        prevVel = torsoPart.AssemblyLinearVelocity,
-        prevAngVel = torsoPart.AssemblyAngularVelocity,
-        stateConn = nil,
-    }
-
-    local humanoid = char:FindFirstChildOfClass("Humanoid")
-    if humanoid then
-        stateObj.stateConn = humanoid.StateChanged:Connect(function(_, newState)
-            if not actionState.assembliesActive then
-                return
-            end
-            if newState == Enum.HumanoidStateType.Jumping then
-                applyJumpKick(stateObj, -1)
-            elseif newState == Enum.HumanoidStateType.Landed then
-                applyJumpKick(stateObj, 1)
-            end
-        end)
-    end
-
-    return stateObj
-end
-
-local function spawnJojoBallsRig(char)
-    if not char then
-        return nil
-    end
-
-    local lowerTorso = char:FindFirstChild("LowerTorso") or char:WaitForChild("LowerTorso", 5)
-    if not lowerTorso or not lowerTorso:IsA("BasePart") then
-        return nil
-    end
-
-    local existing = char:FindFirstChild(JOJO_BALL_CONFIG.FolderName)
-    if existing then
-        existing:Destroy()
-    end
-
-    local container = Instance.new("Folder")
-    container.Name = JOJO_BALL_CONFIG.FolderName
-    container.Parent = char
-
-    local skinBall = createJojoBall(
-        container,
-        "SkinBall",
-        JOJO_BALL_CONFIG.SkinBallSize,
-        lowerTorso.Color,
-        false
-    )
-
-    local salmonBall = createJojoBall(
-        container,
-        "SalmonBall",
-        JOJO_BALL_CONFIG.SalmonBallSize,
-        JOJO_BALL_CONFIG.SalmonColor,
-        true
-    )
-
-    local extraBalls = {}
-
-    for i, settings in ipairs(JOJO_BALL_CONFIG.ExtraBallSettings) do
-        local ballColor = settings.color or lowerTorso.Color
-
-        local ball1 = createJojoBall(
-            container,
-            settings.name1,
-            settings.size,
-            ballColor,
-            false
-        )
-
-        local ball2 = createJojoBall(
-            container,
-            settings.name2,
-            settings.size,
-            ballColor,
-            false
-        )
-
-        table.insert(extraBalls, {
-            ball1 = ball1,
-            ball2 = ball2,
-            offset = settings.initialOffset,
-            stickDistance = settings.stickDistance,
-            jigglePos = Vector3.zero,
-            jiggleVel = Vector3.zero,
-            jiggleRot = Vector3.zero,
-            jiggleRotVel = Vector3.zero,
-            phase = i * 1.15
-        })
-    end
-
-    return {
-        container = container,
-        character = char,
-        torso = lowerTorso,
-        skinBall = skinBall,
-        salmonBall = salmonBall,
-        extraBalls = extraBalls,
-        prevVel = lowerTorso.AssemblyLinearVelocity,
-        prevAngVel = lowerTorso.AssemblyAngularVelocity,
-        bodyJigglePos = Vector3.zero,
-        bodyJiggleVel = Vector3.zero,
-        bodyJiggleRot = Vector3.zero,
-        bodyJiggleRotVel = Vector3.zero
-    }
-end
-
-local function ensureKissHeartFolder()
-    if actionState.heartFolder and actionState.heartFolder.Parent then
-        return actionState.heartFolder
-    end
-    local folder = Instance.new("Folder")
-    folder.Name = "HeartParticles"
-    folder.Parent = Workspace
-    actionState.heartFolder = folder
-    return folder
-end
-
-local function stopKissHeartParticles()
-    if actionState.heartFolder then
-        pcall(function()
-            actionState.heartFolder:Destroy()
-        end)
-        actionState.heartFolder = nil
-    end
-    actionState.activeHearts = 0
-end
-
-local function clearPoofFolders()
-    for _, folder in ipairs(actionState.poofFolders) do
-        if folder and folder.Parent then
-            pcall(function()
-                folder:Destroy()
-            end)
-        end
-    end
-    actionState.poofFolders = {}
-end
-
-local function createPoofForCharacter(character, seqId)
-    if not character then return end
-    local root = character:FindFirstChild("HumanoidRootPart") or character:WaitForChild("HumanoidRootPart", 5)
-    if not root then return end
-    if seqId and actionState.sequenceId ~= seqId then return end
-
-    local folder = Instance.new("Folder")
-    folder.Name = "WhiteCloudPoof"
-    folder.Parent = Workspace
-    table.insert(actionState.poofFolders, folder)
-
-    local origin = root.Position
-    local particles = {}
-
-    for i = 1, POOF_PARTICLE_COUNT do
-        local particle = Instance.new("Part")
-        particle.Shape = Enum.PartType.Ball
-        particle.Material = Enum.Material.SmoothPlastic
-        particle.Color = Color3.new(1, 1, 1)
-        particle.Transparency = 0.05
-        particle.Anchored = true
-        particle.CanCollide = false
-        particle.CanTouch = false
-        particle.CanQuery = false
-        particle.CastShadow = false
-
-        local size = math.random(8, 14) / 10
-        particle.Size = Vector3.new(size, size, size)
-
-        local offset = Vector3.new(
-            math.random(-10, 10) / 10,
-            math.random(-5, 10) / 10,
-            math.random(-10, 10) / 10
-        )
-
-        particle.Position = origin + offset
-        particle.Parent = folder
-
-        local direction = Vector3.new(
-            math.random(-100, 100) / 100,
-            math.random(-20, 100) / 100,
-            math.random(-100, 100) / 100
-        ).Unit
-
-        particles[i] = {
-            part = particle,
-            start = particle.Position,
-            direction = direction,
-            size = size,
-            distance = math.random(15, 30) / 10
-        }
-    end
-
-    local startTime = os.clock()
-    local connection
-
-    connection = RunService.Heartbeat:Connect(function()
-        local alpha = math.min((os.clock() - startTime) / POOF_DURATION, 1)
-
-        for _, data in ipairs(particles) do
-            local particle = data.part
-
-            if particle.Parent then
-                local scale = 1 + alpha * 1.5
-                local currentSize = data.size * scale
-
-                particle.Size = Vector3.new(
-                    currentSize,
-                    currentSize,
-                    currentSize
-                )
-
-                particle.Position = data.start
-                    + data.direction * data.distance * alpha
-                    + Vector3.new(0, alpha * 1.5, 0)
-
-                particle.Transparency = 0.05 + alpha * 0.95
-            end
-        end
-
-        if alpha >= 1 then
-            connection:Disconnect()
-            if folder.Parent then
-                pcall(function()
-                    folder:Destroy()
-                end)
-            end
-        end
-    end)
-end
-
-local function spawnSingleKissHeart(seqId)
-    if not actionState.active or actionState.sequenceId ~= seqId then return end
-    local character = LocalPlayer.Character
-    local root = character and character:FindFirstChild("HumanoidRootPart")
-    if not root or actionState.activeHearts >= MAX_KISS_HEARTS then
-        return
-    end
-
-    local folder = ensureKissHeartFolder()
-    if not folder or not folder.Parent then return end
-
-    actionState.activeHearts = actionState.activeHearts + 1
-
-    local heart = Instance.new("Part")
-    heart.Anchored = true
-    heart.CanCollide = false
-    heart.CanTouch = false
-    heart.CanQuery = false
-    heart.Transparency = 1
-    heart.Size = Vector3.new(0.1, 0.1, 0.1)
-    heart.Position = root.Position
-    heart.Parent = folder
-
-    local gui = Instance.new("BillboardGui")
-    gui.Size = UDim2.fromOffset(32, 32)
-    gui.AlwaysOnTop = true
-    gui.LightInfluence = 0
-    gui.Parent = heart
-
-    local label = Instance.new("TextLabel")
-    label.BackgroundTransparency = 1
-    label.Size = UDim2.fromScale(1, 1)
-    label.Text = "♥"
-    label.TextColor3 = Color3.fromRGB(255, 70, 150)
-    label.TextStrokeColor3 = Color3.fromRGB(255, 0, 100)
-    label.TextStrokeTransparency = 0.15
-    label.TextScaled = true
-    label.Font = Enum.Font.GothamBold
-    label.Parent = gui
-
-    local glow = Instance.new("UIStroke")
-    glow.Color = Color3.fromRGB(255, 80, 170)
-    glow.Thickness = 2
-    glow.Transparency = 0.25
-    glow.Parent = label
-
-    local light = Instance.new("PointLight")
-    light.Color = Color3.fromRGB(255, 50, 150)
-    light.Brightness = 0.5
-    light.Range = 4
-    light.Parent = heart
-
-    local offset = Vector3.new(
-        math.random(-15, 15) / 10,
-        math.random(0, 15) / 10,
-        math.random(-15, 15) / 10
-    )
-
-    local startPosition = root.Position + offset
-    local startTime = os.clock()
-    local duration = 1.8
-
-    local connection
-    connection = RunService.Heartbeat:Connect(function()
-        if not heart.Parent or not actionState.active or actionState.sequenceId ~= seqId then
-            connection:Disconnect()
-            if heart.Parent then
-                pcall(function()
-                    heart:Destroy()
-                end)
-            end
-            actionState.activeHearts = math.max(0, actionState.activeHearts - 1)
-            return
-        end
-
-        local alpha = (os.clock() - startTime) / duration
-
-        if alpha >= 1 then
-            connection:Disconnect()
-            heart:Destroy()
-            actionState.activeHearts = math.max(0, actionState.activeHearts - 1)
-            return
-        end
-
-        heart.Position = startPosition + Vector3.new(0, alpha * 2.5, 0)
-        label.TextTransparency = alpha
-        label.TextStrokeTransparency = 0.15 + alpha * 0.85
-        glow.Transparency = 0.25 + alpha * 0.75
-    end)
-end
-
-local function syncBaselineFromHumanoid(humanoid)
-    if not humanoid or actionState.active then return end
-    if humanoid.WalkSpeed > 0 then
-        actionState.baselineWalkSpeed = humanoid.WalkSpeed
-    end
-    actionState.baselineUseJumpPower = humanoid.UseJumpPower
-    local jumpVal = humanoid.UseJumpPower and humanoid.JumpPower or humanoid.JumpHeight
-    if jumpVal > 0 then
-        actionState.baselineJumpPower = jumpVal
-    end
-end
-
-task.spawn(function()
-    while true do
-        local char = LocalPlayer.Character
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-        if hum then
-            syncBaselineFromHumanoid(hum)
-        end
-        task.wait(0.5)
-    end
-end)
-
-local StopScreenGui = Instance.new("ScreenGui")
-StopScreenGui.Name = "DeltaHugStopGui"
-StopScreenGui.ResetOnSpawn = false
-StopScreenGui.DisplayOrder = 2147483647
-StopScreenGui.Parent = CoreGui
-
-local StopButton = Instance.new("TextButton")
-StopButton.Name = "StopHugButton"
-StopButton.Size = UDim2.new(0, 110, 0, 38)
-StopButton.Position = UDim2.new(0.5, -116, 0.88, 0)
-StopButton.BackgroundColor3 = Color3.fromRGB(210, 35, 35)
-StopButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-StopButton.TextSize = 16
-StopButton.Font = Enum.Font.SourceSansBold
-StopButton.Text = "STOP"
-StopButton.BorderSizePixel = 0
-StopButton.Visible = false
-StopButton.ZIndex = 50
-StopButton.Parent = StopScreenGui
-
-local StopCorner = Instance.new("UICorner")
-StopCorner.CornerRadius = UDim.new(0, 8)
-StopCorner.Parent = StopButton
-
-local WearButton = Instance.new("TextButton")
-WearButton.Name = "WearClothesButton"
-WearButton.Size = UDim2.new(0, 110, 0, 38)
-WearButton.Position = UDim2.new(0.5, 6, 0.88, 0)
-WearButton.BackgroundColor3 = Color3.fromRGB(45, 155, 85)
-WearButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-WearButton.TextSize = 16
-WearButton.Font = Enum.Font.SourceSansBold
-WearButton.Text = "Wear"
-WearButton.BorderSizePixel = 0
-WearButton.Visible = false
-WearButton.ZIndex = 50
-WearButton.Parent = StopScreenGui
-
-local WearCorner = Instance.new("UICorner")
-WearCorner.CornerRadius = UDim.new(0, 8)
-WearCorner.Parent = WearButton
-
-local function destroyFloatPlatform()
-    if actionState.floatPlatform then
-        pcall(function()
-            actionState.floatPlatform:Destroy()
-        end)
-        actionState.floatPlatform = nil
-    end
-end
-
-local function createFixedFloatPlatformAt(rootPart, humanoid)
-    if not rootPart then return end
-    destroyFloatPlatform()
-
-    local hipHeight = (humanoid and humanoid.HipHeight and humanoid.HipHeight > 0) and humanoid.HipHeight or 2
-    local platformY = rootPart.Position.Y - hipHeight - 1.25
-
-    local part = Instance.new("Part")
-    part.Name = "DeltaFloatPlatform"
-    part.Size = Vector3.new(6, 0.5, 6)
-    part.CFrame = CFrame.new(rootPart.Position.X, platformY, rootPart.Position.Z)
-    part.Anchored = true
-    part.CanCollide = true
-    part.Transparency = 1
-    part.TopSurface = Enum.SurfaceType.Smooth
-    part.BottomSurface = Enum.SurfaceType.Smooth
-    part.Parent = Workspace
-    actionState.floatPlatform = part
-end
-
-local function stopEmoteLoop()
-    if actionState.emoteLoopThread then
-        pcall(function()
-            task.cancel(actionState.emoteLoopThread)
-        end)
-        actionState.emoteLoopThread = nil
-    end
-end
-
-local function stopActionSound()
-    if actionState.soundLoopConnection then
-        pcall(function()
-            actionState.soundLoopConnection:Disconnect()
-        end)
-        actionState.soundLoopConnection = nil
-    end
-    if actionState.soundThread then
-        pcall(function()
-            task.cancel(actionState.soundThread)
-        end)
-        actionState.soundThread = nil
-    end
-    if actionState.activeSound then
-        pcall(function()
-            actionState.activeSound:Stop()
-            actionState.activeSound:Destroy()
-        end)
-        actionState.activeSound = nil
-    end
-end
-
-local function startLoopingSound(soundId, rootPart, seqId, spawnHeartOnPlay)
-    stopActionSound()
-    if not soundId then return end
-
-    local sound = Instance.new("Sound")
-    sound.Name = "DeltaActionLoopSound"
-    sound.SoundId = soundId
-    sound.Looped = true
-    sound.Volume = 1
-    sound.Parent = rootPart or SoundService
-    actionState.activeSound = sound
-
-    local function triggerKissHeartOnce()
-        if spawnHeartOnPlay and actionState.active and actionState.sequenceId == seqId then
-            spawnSingleKissHeart(seqId)
-        end
-    end
-
-    if spawnHeartOnPlay then
-        actionState.soundLoopConnection = sound.DidLoop:Connect(function()
-            triggerKissHeartOnce()
-        end)
-    end
-
-    pcall(function()
-        sound:Play()
-    end)
-    triggerKissHeartOnce()
-
-    actionState.soundThread = task.spawn(function()
-        while actionState.active and actionState.sequenceId == seqId and actionState.activeSound do
-            if not actionState.activeSound.IsPlaying then
-                pcall(function()
-                    actionState.activeSound:Play()
-                end)
-                triggerKissHeartOnce()
-            end
-            task.wait(0.25)
-        end
-    end)
-end
-
-local function startIntervalSound(soundId, rootPart, intervalSeconds, seqId)
-    stopActionSound()
-    if not soundId then return end
-
-    local waitTime = intervalSeconds or 1.35
-    local sound = Instance.new("Sound")
-    sound.Name = "DeltaActionIntervalSound"
-    sound.SoundId = soundId
-    sound.Looped = false
-    sound.Volume = 1
-    sound.Parent = rootPart or SoundService
-    actionState.activeSound = sound
-
-    actionState.soundThread = task.spawn(function()
-        while actionState.active and actionState.sequenceId == seqId and actionState.activeSound do
-            pcall(function()
-                actionState.activeSound:Stop()
-                actionState.activeSound:Play()
-            end)
-            task.wait(waitTime)
-        end
-    end)
-end
-
-local function hideCharacterClothes(character)
-    if not character then return end
-    for _, desc in ipairs(character:GetDescendants()) do
-        if desc:IsA("Shirt") or desc:IsA("Pants") then
-            if desc.Parent ~= nil and actionState.hiddenClothes[desc] == nil then
-                actionState.hiddenClothes[desc] = desc.Parent
-                pcall(function()
-                    desc.Parent = nil
-                end)
-            end
-        end
-    end
-end
-
-local function activateTorsoAssembliesForCharacters(b6StatesOut, jojoRigsOut)
-    actionState.assembliesActive = true
-    destroySpawnedAssemblies()
-    actionState.assembliesActive = true
-
-    local b6Player = findPlayerCaseInsensitive(B6_ASSEMBLY_CONFIG.TargetName)
-    local jojoPlayer = findPlayerCaseInsensitive("jojo027212")
-
-    local b6Char = (string.lower(USERNAME) == string.lower(B6_ASSEMBLY_CONFIG.TargetName) and LocalPlayer.Character)
-        or (b6Player and b6Player.Character)
-    local jojoChar = (string.lower(USERNAME) == "jojo027212" and LocalPlayer.Character)
-        or (jojoPlayer and jojoPlayer.Character)
-
-    local b6States = {}
-    local jojoBallRigs = {}
-
-    if b6Char then
-        local st = spawnB6TorsoAssembly(b6Char, "_B6O6S")
-        if st then
-            syncB6MeshSkinColor(st)
-            table.insert(b6States, st)
-            if b6StatesOut then
-                table.insert(b6StatesOut, st)
-            end
-        end
-    end
-
-    if jojoChar then
-        local rig = spawnJojoBallsRig(jojoChar)
-        if rig then
-            table.insert(jojoBallRigs, rig)
-            if jojoRigsOut then
-                table.insert(jojoRigsOut, rig)
-            end
-        end
-    end
-
-    if #b6States == 0 and #jojoBallRigs == 0 then
-        return
-    end
-
-    actionState.assemblyRenderConn = RunService.RenderStepped:Connect(function(dt)
-        if not actionState.assembliesActive then return end
-
-        local clampedDt = math.min(dt, 0.05)
-        if clampedDt <= 0 then return end
-
-        for _, b6State in ipairs(b6States) do
-            syncB6MeshSkinColor(b6State)
-            if not b6State.character or not b6State.character.Parent then
-                if b6State.stateConn then
-                    pcall(function()
-                        b6State.stateConn:Disconnect()
-                    end)
-                end
-            elseif B6_ASSEMBLY_CONFIG.JiggleEnabled and b6State.rodWeld and b6State.rodWeld.Parent and b6State.anchorPart and b6State.anchorPart.Parent then
-                local torsoPart = b6State.anchorPart
-                local curVel = torsoPart.AssemblyLinearVelocity
-                local curAngVel = torsoPart.AssemblyAngularVelocity
-
-                if curVel.Y - b6State.prevVel.Y > 14 then
-                    applyJumpKick(b6State, -1)
-                end
-
-                local worldAccel = (curVel - b6State.prevVel) / clampedDt
-                local worldAngAccel = (curAngVel - b6State.prevAngVel) / clampedDt
-
-                b6State.prevVel = curVel
-                b6State.prevAngVel = curAngVel
-
-                local localAccel = torsoPart.CFrame:VectorToObjectSpace(worldAccel)
-                local localAngVel = torsoPart.CFrame:VectorToObjectSpace(curAngVel)
-                local localAngAccel = torsoPart.CFrame:VectorToObjectSpace(worldAngAccel)
-
-                local scale = B6_ASSEMBLY_CONFIG.RotationJiggleScale * 0.25
-                local jumpScale = B6_ASSEMBLY_CONFIG.JumpBounceScale
-
-                local rawTarget = Vector3.new(
-                    (-localAccel.Y * 0.014 * jumpScale - localAngAccel.X * 0.032 - localAngVel.X * 0.09) * scale,
-                    (-localAngVel.Y * 0.24 - localAngAccel.Y * 0.035 - localAccel.X * 0.018) * scale,
-                    (localAccel.X * 0.024 - localAngAccel.Z * 0.032 - localAngVel.Z * 0.09) * scale
-                )
-
-                local maxTilt = B6_ASSEMBLY_CONFIG.MaxTiltRad
-                local targetRot = clampVec3(rawTarget, maxTilt)
-
-                local steps = 4
-                local subDt = clampedDt / steps
-                local invMass = 1 / math.max(B6_ASSEMBLY_CONFIG.Mass, 0.05)
-
-                for _ = 1, steps do
-                    local springForce = (targetRot - b6State.rotOffset) * B6_ASSEMBLY_CONFIG.Stiffness
-                    local dampingForce = -b6State.rotVel * B6_ASSEMBLY_CONFIG.Damping
-                    local angAccel = (springForce + dampingForce) * invMass
-
-                    b6State.rotVel += angAccel * subDt
-                    b6State.rotOffset = clampVec3(b6State.rotOffset + b6State.rotVel * subDt, maxTilt)
-                end
-
-                local swingCF = CFrame.Angles(b6State.rotOffset.X, b6State.rotOffset.Y, b6State.rotOffset.Z)
-                b6State.rodWeld.C0 = b6State.pivotCF * swingCF * b6State.relFromPivot
-            end
-        end
-
-        for _, rig in ipairs(jojoBallRigs) do
-            if rig.character and rig.character.Parent and rig.torso and rig.torso.Parent then
-                local torso = rig.torso
-                local curVel = torso.AssemblyLinearVelocity
-                local curAngVel = torso.AssemblyAngularVelocity
-                local worldAccel = (curVel - rig.prevVel) / clampedDt
-                local worldAngAccel = (curAngVel - rig.prevAngVel) / clampedDt
-                rig.prevVel = curVel
-                rig.prevAngVel = curAngVel
-
-                local localAccel = torso.CFrame:VectorToObjectSpace(worldAccel)
-                local localAngVel = torso.CFrame:VectorToObjectSpace(curAngVel)
-                local localAngAccel = torso.CFrame:VectorToObjectSpace(worldAngAccel)
-
-                local maxPos = JOJO_BALL_CONFIG.MaxJiggleOffset
-                local maxTilt = JOJO_BALL_CONFIG.MaxJiggleTilt
-                local stiff = JOJO_BALL_CONFIG.JiggleStiffness
-                local damp = JOJO_BALL_CONFIG.JiggleDamping
-
-                local targetBodyPos = clampVec3(Vector3.new(
-                    -localAccel.X * 0.0016 - localAngVel.Y * 0.006,
-                    -localAccel.Y * 0.0018,
-                    -localAccel.Z * 0.0016 + localAngVel.Y * 0.006
-                ), maxPos)
-
-                local targetBodyRot = clampVec3(Vector3.new(
-                    -localAccel.Y * 0.003 - localAngAccel.X * 0.006,
-                    -localAngVel.Y * 0.045 - localAngAccel.Y * 0.006,
-                    localAccel.X * 0.003 - localAngAccel.Z * 0.006
-                ), maxTilt)
-
-                local steps = 3
-                local subDt = clampedDt / steps
-                for _ = 1, steps do
-                    local posForce = (targetBodyPos - rig.bodyJigglePos) * stiff - rig.bodyJiggleVel * damp
-                    rig.bodyJiggleVel += posForce * subDt
-                    rig.bodyJigglePos = clampVec3(rig.bodyJigglePos + rig.bodyJiggleVel * subDt, maxPos)
-
-                    local rotForce = (targetBodyRot - rig.bodyJiggleRot) * stiff - rig.bodyJiggleRotVel * damp
-                    rig.bodyJiggleRotVel += rotForce * subDt
-                    rig.bodyJiggleRot = clampVec3(rig.bodyJiggleRot + rig.bodyJiggleRotVel * subDt, maxTilt)
-                end
-
-                local bodyJiggleCF = CFrame.new(rig.bodyJigglePos) * CFrame.Angles(rig.bodyJiggleRot.X, rig.bodyJiggleRot.Y, rig.bodyJiggleRot.Z)
-
-                rig.skinBall.Color = torso.Color
-                rig.skinBall.CFrame = torso.CFrame * bodyJiggleCF * CFrame.new(JOJO_BALL_CONFIG.SkinOffset)
-
-                rig.salmonBall.CFrame = torso.CFrame * bodyJiggleCF * CFrame.new(
-                    JOJO_BALL_CONFIG.SalmonOffset + Vector3.new(JOJO_BALL_CONFIG.StickDistance, 0, 0)
-                )
-
-                for _, data in ipairs(rig.extraBalls) do
-                    if data.ball1 and data.ball2 then
-                        if data.ball1.Color ~= JOJO_BALL_CONFIG.SalmonColor then
-                            data.ball1.Color = torso.Color
-                            data.ball2.Color = torso.Color
-                        end
-
-                        local targetBallPos = clampVec3(Vector3.new(
-                            -localAccel.X * 0.002 - localAngVel.Y * 0.008,
-                            -localAccel.Y * 0.0022,
-                            -localAccel.Z * 0.002 + localAngVel.Y * 0.008
-                        ), maxPos)
-
-                        local targetBallRot = clampVec3(Vector3.new(
-                            -localAccel.Y * 0.004 - localAngAccel.X * 0.008,
-                            -localAngVel.Y * 0.06 - localAngAccel.Y * 0.008,
-                            localAccel.X * 0.004 - localAngAccel.Z * 0.008
-                        ), maxTilt)
-
-                        for _ = 1, steps do
-                            local bPosForce = (targetBallPos - data.jigglePos) * stiff - data.jiggleVel * damp
-                            data.jiggleVel += bPosForce * subDt
-                            data.jigglePos = clampVec3(data.jigglePos + data.jiggleVel * subDt, maxPos)
-
-                            local bRotForce = (targetBallRot - data.jiggleRot) * stiff - data.jiggleRotVel * damp
-                            data.jiggleRotVel += bRotForce * subDt
-                            data.jiggleRot = clampVec3(data.jiggleRot + data.jiggleRotVel * subDt, maxTilt)
-                        end
-
-                        local ballJiggleCF = CFrame.new(rig.bodyJigglePos + data.jigglePos)
-                            * CFrame.Angles(rig.bodyJiggleRot.X + data.jiggleRot.X, rig.bodyJiggleRot.Y + data.jiggleRot.Y, rig.bodyJiggleRot.Z + data.jiggleRot.Z)
-
-                        local baseBallCF = torso.CFrame * ballJiggleCF * CFrame.new(data.offset)
-                        data.ball1.CFrame = baseBallCF
-                        data.ball2.CFrame = baseBallCF * CFrame.new(data.stickDistance, 0, 0)
-                    end
-                end
-            end
-        end
-    end)
-end
-
-local function ensureHeartNakedAndMeshes()
-    actionState.stripActive = true
-    hideCharacterClothes(LocalPlayer.Character)
-    for adminName, _ in pairs(ADMINS) do
-        if string.lower(USERNAME) ~= adminName then
-            local otherPlr = findPlayerCaseInsensitive(adminName)
-            if otherPlr and otherPlr.Character then
-                hideCharacterClothes(otherPlr.Character)
-            end
-        end
-    end
-    activateTorsoAssembliesForCharacters()
-    WearButton.Visible = true
-end
-
-local function ensureCreamFolder()
-    if actionState.creamFolder and actionState.creamFolder.Parent then
-        return actionState.creamFolder
-    end
-    local folder = Instance.new("Folder")
-    folder.Name = "CreamTrailsFolder"
-    folder.Parent = Workspace
-    actionState.creamFolder = folder
-    return folder
-end
-
--- Raycasts downward to find ground OR player body surfaces so puddles can land on players
-local function resolveGroundYAt(xzPos, fallbackY, ignoreFolder)
-    local rayOrigin = Vector3.new(xzPos.X, fallbackY + 4.5, xzPos.Z)
-    local rayDir = Vector3.new(0, -18, 0)
-    local params = RaycastParams.new()
-    params.FilterType = Enum.RaycastFilterType.Exclude
-    local filterList = {}
-    if ignoreFolder then
-        table.insert(filterList, ignoreFolder)
-    end
-    params.FilterDescendantsInstances = filterList
-
-    local hit = Workspace:Raycast(rayOrigin, rayDir, params)
-    if hit then
-        return hit.Position.Y
-    end
-    return fallbackY
-end
-
-local function spawnCreamPuddleAt(groundPos, folder, trailIndex)
-    if not folder or not folder.Parent then
-        folder = ensureCreamFolder()
-    end
-
-    local puddleDiameter = 1.65 + ((trailIndex % 3) * 0.2)
-    local puddle = Instance.new("Part")
-    puddle.Name = "CreamPuddle_" .. tostring(trailIndex)
-    puddle.Shape = Enum.PartType.Cylinder
-    puddle.Material = Enum.Material.SmoothPlastic
-    puddle.Color = Color3.fromRGB(255, 255, 255)
-    puddle.Size = Vector3.new(0.06, puddleDiameter, puddleDiameter)
-    puddle.CFrame = CFrame.new(groundPos + Vector3.new(0, 0.03, 0)) * CFrame.Angles(0, 0, math.rad(90))
-    puddle.Anchored = true
-    puddle.CanCollide = false
-    puddle.CanTouch = false
-    puddle.CanQuery = false
-    puddle.CastShadow = false
-    puddle.Transparency = CREAM_PUDDLE_TRANSPARENCY
-    puddle.Parent = folder
-
-    task.delay(CREAM_PUDDLE_LIFETIME, function()
-        if puddle and puddle.Parent then
-            pcall(function()
-                puddle:Destroy()
-            end)
-        end
-    end)
-end
-
-local function shootSingleCreamTrail(tipPart, rodPart, torsoPart, folder, trailIndex)
-    if not folder or not folder.Parent then
-        folder = ensureCreamFolder()
-    end
-    local sourcePart = tipPart or rodPart or torsoPart
-    if not sourcePart or not sourcePart.Parent then return end
-
-    playOneShotSound(CREAM_SOUND_ID, sourcePart)
-
-    local startPos = sourcePart.Position + (sourcePart.CFrame.LookVector * (sourcePart.Size.Z * 0.5 + 0.1))
-    local forwardDir = sourcePart.CFrame.LookVector
-    if forwardDir.Magnitude < 0.01 then
-        forwardDir = Vector3.new(0, 0, -1)
-    else
-        forwardDir = Vector3.new(forwardDir.X, 0, forwardDir.Z)
-        if forwardDir.Magnitude < 0.01 then
-            forwardDir = Vector3.new(0, 0, -1)
-        else
-            forwardDir = forwardDir.Unit
-        end
-    end
-
-    local spreadAngle = (((trailIndex - 1) % 3) - 1) * 0.14
-    local horizontalDir = (CFrame.Angles(0, spreadAngle, 0) * CFrame.new(forwardDir)).Position.Unit
-    local closeSpeed = 4.2 + (((trailIndex - 1) % 3) * 0.35)
-    local gravity = 28
-    local initialUpVel = 2.2
-
-    local referenceY = (torsoPart and torsoPart.Parent and torsoPart.Position.Y - 2.5) or (startPos.Y - 3)
-    local targetXz = startPos + (horizontalDir * 2.2)
-    local groundY = resolveGroundYAt(targetXz, referenceY, folder)
-
-    local guidePart = Instance.new("Part")
-    guidePart.Name = "CreamTrailGuide_" .. tostring(trailIndex)
-    guidePart.Size = Vector3.new(0.05, 0.05, 0.05)
-    guidePart.Transparency = 1
-    guidePart.Anchored = true
-    guidePart.CanCollide = false
-    guidePart.CanTouch = false
-    guidePart.CanQuery = false
-    guidePart.CastShadow = false
-    guidePart.CFrame = CFrame.lookAt(startPos, startPos + horizontalDir)
-    guidePart.Parent = folder
-
-    local att0 = Instance.new("Attachment")
-    att0.Name = "TrailAtt0"
-    att0.Position = Vector3.new(0, 0.05, 0)
-    att0.Parent = guidePart
-
-    local att1 = Instance.new("Attachment")
-    att1.Name = "TrailAtt1"
-    att1.Position = Vector3.new(0, -0.05, 0)
-    att1.Parent = guidePart
-
-    local trail = Instance.new("Trail")
-    trail.Name = "CreamStreamTrail"
-    trail.Attachment0 = att0
-    trail.Attachment1 = att1
-    trail.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255))
-    trail.Transparency = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, CREAM_PUDDLE_TRANSPARENCY),
-        NumberSequenceKeypoint.new(0.7, 0.55),
-        NumberSequenceKeypoint.new(1, 0.95)
-    })
-    trail.WidthScale = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 1),
-        NumberSequenceKeypoint.new(1, 0.25)
-    })
-    trail.Lifetime = 0.26
-    trail.MinLength = 0.05
-    trail.LightEmission = 0.2
-    trail.FaceCamera = true
-    trail.Parent = guidePart
-
-    local startTime = os.clock()
-    local maxFlightTime = 0.75
-    local spawnedPuddle = false
-    local conn
-
-    conn = RunService.Heartbeat:Connect(function()
-        if not guidePart.Parent then
-            if conn then conn:Disconnect() end
-            return
-        end
-
-        local elapsed = os.clock() - startTime
-        local nextPos = startPos
-            + (horizontalDir * closeSpeed * elapsed)
-            + Vector3.new(0, (initialUpVel * elapsed) - (0.5 * gravity * elapsed * elapsed), 0)
-
-        local hitGround = nextPos.Y <= groundY
-        if hitGround then
-            nextPos = Vector3.new(nextPos.X, groundY, nextPos.Z)
-        end
-
-        guidePart.CFrame = CFrame.lookAt(nextPos, nextPos + (horizontalDir * closeSpeed) + Vector3.new(0, initialUpVel - gravity * elapsed, 0))
-
-        if hitGround or elapsed >= maxFlightTime then
-            conn:Disconnect()
-            trail.Enabled = false
-            if not spawnedPuddle then
-                spawnedPuddle = true
-                spawnCreamPuddleAt(Vector3.new(nextPos.X, groundY, nextPos.Z), folder, trailIndex)
-            end
-            task.delay(trail.Lifetime + 0.05, function()
-                if guidePart and guidePart.Parent then
-                    pcall(function() guidePart:Destroy() end)
-                end
-            end)
-        end
-    end)
-end
-
--- Runs Cream! stacking >3 puddles across loops; each puddle hides/destroys after 30 seconds
-local function triggerCreamSequence()
-    if not isAdmin(USERNAME) then return end
-
-    ensureHeartNakedAndMeshes()
-
-    local b6States = {}
-    for _, desc in ipairs(Workspace:GetDescendants()) do
-        if desc:IsA("Folder") and string.find(desc.Name, B6_ASSEMBLY_CONFIG.FolderName, 1, true) then
-            local tip = desc:FindFirstChild("BBC Tip", true)
-            local rod = desc:FindFirstChild("BBC Rod", true)
-            local b6Plr = findPlayerCaseInsensitive(B6_ASSEMBLY_CONFIG.TargetName)
-            local b6Char = (string.lower(USERNAME) == string.lower(B6_ASSEMBLY_CONFIG.TargetName) and LocalPlayer.Character)
-                or (b6Plr and b6Plr.Character)
-            table.insert(b6States, {
-                tipPart = tip,
-                rodPart = rod,
-                anchorPart = resolveTorsoForCharacter(b6Char)
-            })
-        end
-    end
-
-    local folder = ensureCreamFolder()
-    local batchThread
-    batchThread = task.spawn(function()
-        for trailIdx = 1, 3 do
-            for _, st in ipairs(b6States) do
-                shootSingleCreamTrail(st.tipPart, st.rodPart, st.anchorPart, folder, trailIdx)
-            end
-            if trailIdx < 3 then
-                task.wait(1)
-            end
-        end
-        for i, t in ipairs(actionState.creamThreads) do
-            if t == batchThread then
-                table.remove(actionState.creamThreads, i)
-                break
-            end
-        end
-    end)
-    table.insert(actionState.creamThreads, batchThread)
-end
-
-local function setClothesHiddenForPlayers(enabled, includeAssemblies)
-    if enabled then
-        actionState.stripActive = true
-        hideCharacterClothes(LocalPlayer.Character)
-        for adminName, _ in pairs(ADMINS) do
-            if string.lower(USERNAME) ~= adminName then
-                local otherPlr = findPlayerCaseInsensitive(adminName)
-                if otherPlr and otherPlr.Character then
-                    hideCharacterClothes(otherPlr.Character)
-                end
-            end
-        end
-        if includeAssemblies then
-            activateTorsoAssembliesForCharacters()
-        end
-    else
-        actionState.stripActive = false
-        clearSmoothPlasticFromBodiesAndMeshes()
-        destroySpawnedAssemblies()
-        for cloth, originalParent in pairs(actionState.hiddenClothes) do
-            if cloth and originalParent and originalParent.Parent then
-                pcall(function()
-                    cloth.Parent = originalParent
-                end)
-            end
-        end
-        actionState.hiddenClothes = {}
-        WearButton.Visible = false
-    end
-end
-
-local function applyNoCollisionToCharacter(character)
-    if not character then return end
-    for _, desc in ipairs(character:GetDescendants()) do
-        if desc:IsA("BasePart") then
-            if actionState.partStates[desc] == nil then
-                actionState.partStates[desc] = {
-                    CanCollide = desc.CanCollide,
-                    Massless = desc.Massless
-                }
-            end
-            desc.CanCollide = false
-            desc.Massless = true
-            desc.AssemblyLinearVelocity = Vector3.zero
-            desc.AssemblyAngularVelocity = Vector3.zero
-        end
-    end
-end
-
-local function applyNearbyWorldPassThrough(rootPart)
-    if not rootPart then return end
-    local char = LocalPlayer.Character
-    local overlapParams = OverlapParams.new()
-    overlapParams.FilterType = Enum.RaycastFilterType.Exclude
-    overlapParams.FilterDescendantsInstances = char and { char } or {}
-
-    local parts = Workspace:GetPartBoundsInRadius(rootPart.Position, 6, overlapParams)
-    for _, part in ipairs(parts) do
-        if part:IsA("BasePart") and part ~= actionState.floatPlatform and part.CanCollide and not part:IsDescendantOf(char) then
-            if actionState.worldPartStates[part] == nil then
-                actionState.worldPartStates[part] = part.CanCollide
-            end
-            part.CanCollide = false
-        end
-    end
-end
-
-local function restoreWorldPassThrough()
-    for part, origCollide in pairs(actionState.worldPartStates) do
-        if part and part.Parent then
-            pcall(function()
-                part.CanCollide = origCollide
-            end)
-        end
-    end
-    actionState.worldPartStates = {}
-end
-
-local function setPassThroughNoPush(enabled, allowWorldPassThrough)
-    if actionState.noclipConnection then
-        actionState.noclipConnection:Disconnect()
-        actionState.noclipConnection = nil
-    end
-
-    destroyFloatPlatform()
-    restoreWorldPassThrough()
-    for part, saved in pairs(actionState.partStates) do
-        if part and part.Parent then
-            pcall(function()
-                part.CanCollide = saved.CanCollide
-                part.Massless = saved.Massless
-            end)
-        end
-    end
-    actionState.partStates = {}
-
-    actionState.allowWorldPassThrough = allowWorldPassThrough == true
-
-    if enabled then
-        actionState.noclipConnection = RunService.Stepped:Connect(function()
-            if not actionState.active then return end
-            local myChar = LocalPlayer.Character
-            applyNoCollisionToCharacter(myChar)
-
-            if actionState.allowWorldPassThrough then
-                local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-                applyNearbyWorldPassThrough(myRoot)
-            end
-
-            for _, plr in ipairs(Players:GetPlayers()) do
-                if plr ~= LocalPlayer and plr.Character then
-                    applyNoCollisionToCharacter(plr.Character)
-                end
-            end
-        end)
-    else
-        actionState.allowWorldPassThrough = false
-    end
-end
-
-local function stopCurrentEmoteTracks(humanoid)
-    if not humanoid then return end
-    local animator = humanoid:FindFirstChildOfClass("Animator")
-    if animator then
-        for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
-            pcall(function()
-                track:Stop(0)
-            end)
-        end
-    end
-end
-
-local function restoreHumanoidMovement(humanoid, root)
-    if root then
-        root.Anchored = false
-        root.AssemblyLinearVelocity = Vector3.zero
-        root.AssemblyAngularVelocity = Vector3.zero
-    end
-    if humanoid then
-        humanoid.PlatformStand = false
-        humanoid.UseJumpPower = actionState.baselineUseJumpPower
-        local targetJump = (actionState.baselineJumpPower and actionState.baselineJumpPower > 0) and actionState.baselineJumpPower or 50
-        if humanoid.UseJumpPower then
-            humanoid.JumpPower = targetJump
-        else
-            humanoid.JumpHeight = targetJump
-        end
-        local targetSpeed = (actionState.baselineWalkSpeed and actionState.baselineWalkSpeed > 0) and actionState.baselineWalkSpeed or 16
-        humanoid.WalkSpeed = targetSpeed
-    end
-end
-
-local function restoreClothesOnly()
-    setClothesHiddenForPlayers(false, false)
-    WearButton.Visible = false
-end
-
-local function unfreezeAction(autoWearClothes)
-    actionState.sequenceId = actionState.sequenceId + 1
-    actionState.active = false
-    stopKissHeartParticles()
-    clearPoofFolders()
-    stopEmoteLoop()
-    stopActionSound()
-    StopButton.Visible = false
-
-    local character = LocalPlayer.Character
-    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-    local root = character and character:FindFirstChild("HumanoidRootPart")
-
-    stopCurrentEmoteTracks(humanoid)
-    setPassThroughNoPush(false, false)
-    restoreHumanoidMovement(humanoid, root)
-
-    if autoWearClothes then
-        restoreClothesOnly()
-    end
-end
-
-local function triggerStripClothesSequence(seqId)
-    if not isAdmin(USERNAME) then return end
-
-    actionState.sequenceId = actionState.sequenceId + 1
-    local mySeq = seqId or actionState.sequenceId
-
-    local myChar = LocalPlayer.Character
-    local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-
-    playOneShotSound(RIP_CLOTHES_SOUND_ID, myRoot)
-    setClothesHiddenForPlayers(true, true)
-
-    local spawnedChars = {}
-    local function spawnPoofOnce(char)
-        if not char or spawnedChars[char] then return end
-        spawnedChars[char] = true
-        task.spawn(function()
-            createPoofForCharacter(char, mySeq)
-        end)
-    end
-
-    if myChar then
-        spawnPoofOnce(myChar)
-    end
-
-    for adminName, _ in pairs(ADMINS) do
-        local plr = findPlayerCaseInsensitive(adminName)
-        if plr and plr.Character then
-            spawnPoofOnce(plr.Character)
-        end
-    end
-
-    for _, model in ipairs(Workspace:GetChildren()) do
-        if model:IsA("Model") and model:FindFirstChildOfClass("Humanoid") then
-            local lowerModel = string.lower(model.Name)
-            if ADMINS[lowerModel] then
-                spawnPoofOnce(model)
-            end
-        end
-    end
-
-    WearButton.Visible = true
-end
-
-local function prepareCleanActionState(humanoid, root, preserveAssemblies)
-    actionState.sequenceId = actionState.sequenceId + 1
-    local mySeq = actionState.sequenceId
-
-    stopKissHeartParticles()
-    stopEmoteLoop()
-    stopActionSound()
-    if not preserveAssemblies then
-        setClothesHiddenForPlayers(false, false)
-    end
-    stopCurrentEmoteTracks(humanoid)
-    setPassThroughNoPush(false, false)
-
-    if not actionState.active then
-        syncBaselineFromHumanoid(humanoid)
-    end
-
-    restoreHumanoidMovement(humanoid, root)
-    actionState.active = true
-    return mySeq
-end
-
-local function triggerBringSequence(initiatorName)
-    if not isAdmin(USERNAME) then return end
-
-    local character = LocalPlayer.Character
-    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-    local root = character and character:FindFirstChild("HumanoidRootPart")
-    if not character or not humanoid or not root then return end
-
-    local mySeq = prepareCleanActionState(humanoid, root, actionState.assembliesActive)
-    setPassThroughNoPush(true, false)
-
-    local initiatorLower = string.lower(initiatorName or "b6o6s")
-    local myLower = string.lower(USERNAME)
-
-    if myLower ~= initiatorLower then
-        local anchorPlayer = findPlayerCaseInsensitive(initiatorName)
-        local anchorChar = anchorPlayer and anchorPlayer.Character
-        local anchorRoot = anchorChar and anchorChar:FindFirstChild("HumanoidRootPart")
-
-        if anchorRoot then
-            local bringPos = anchorRoot.Position + (anchorRoot.CFrame.LookVector * 1.75)
-            root.AssemblyLinearVelocity = Vector3.zero
-            root.AssemblyAngularVelocity = Vector3.zero
-            root.CFrame = CFrame.lookAt(bringPos, anchorRoot.Position)
-        end
-    end
-
-    task.delay(1.2, function()
-        if actionState.active and actionState.sequenceId == mySeq then
-            unfreezeAction(false)
-        end
-    end)
-end
-
-local function triggerPairedEmoteSequence(initiatorName, emoteMap, soundConfig, customMode)
-    if not isAdmin(USERNAME) then return end
-
-    local character = LocalPlayer.Character
-    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-    local root = character and character:FindFirstChild("HumanoidRootPart")
-    if not character or not humanoid or not root then return end
-
-    local isHeartEmote = (customMode == "lick" or customMode == "yummy" or customMode == "suck" or customMode == "bounce")
-    local mySeq = prepareCleanActionState(humanoid, root, isHeartEmote or actionState.assembliesActive)
-
-    if isHeartEmote then
-        setClothesHiddenForPlayers(true, true)
-        WearButton.Visible = true
-    end
-
-    local initiatorLower = string.lower(initiatorName or "b6o6s")
-    local myLower = string.lower(USERNAME)
-    local usesFixedPlatform = (
-        (customMode == "yummy" and myLower == "jojo027212")
-        or (customMode == "kisshug" and myLower == "jojo027212")
-        or (customMode == "lick" and myLower == "b6o6s")
-    )
-
-    setPassThroughNoPush(true, usesFixedPlatform)
-
-    if customMode == "suck" then
-        local b6Player = findPlayerCaseInsensitive("B6O6S")
-        local jojoPlayer = findPlayerCaseInsensitive("jojo027212")
-        local b6Root = b6Player and b6Player.Character and b6Player.Character:FindFirstChild("HumanoidRootPart")
-        local jojoRoot = jojoPlayer and jojoPlayer.Character and jojoPlayer.Character:FindFirstChild("HumanoidRootPart")
-        local anchorPlayer = findPlayerCaseInsensitive(initiatorName)
-        local anchorRoot = anchorPlayer and anchorPlayer.Character and anchorPlayer.Character:FindFirstChild("HumanoidRootPart")
-
-        local b6Ref = b6Root or (myLower == "b6o6s" and root) or anchorRoot or jojoRoot
-        if b6Ref then
-            local baseCF = b6Ref.CFrame
-            local lookDir = baseCF.LookVector
-            if myLower == "jojo027212" then
-                local aheadPos = baseCF.Position + (lookDir * 2)
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.AssemblyAngularVelocity = Vector3.zero
-                root.CFrame = CFrame.lookAt(aheadPos, Vector3.new(baseCF.Position.X, aheadPos.Y, baseCF.Position.Z))
-            elseif myLower == "b6o6s" then
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.AssemblyAngularVelocity = Vector3.zero
-                root.CFrame = baseCF
-            else
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.AssemblyAngularVelocity = Vector3.zero
-                root.CFrame = baseCF
-            end
-        end
-    elseif customMode == "bounce" then
-        local b6Player = findPlayerCaseInsensitive("B6O6S")
-        local jojoPlayer = findPlayerCaseInsensitive("jojo027212")
-        local b6Root = b6Player and b6Player.Character and b6Player.Character:FindFirstChild("HumanoidRootPart")
-        local jojoRoot = jojoPlayer and jojoPlayer.Character and jojoPlayer.Character:FindFirstChild("HumanoidRootPart")
-        local anchorPlayer = findPlayerCaseInsensitive(initiatorName)
-        local anchorRoot = anchorPlayer and anchorPlayer.Character and anchorPlayer.Character:FindFirstChild("HumanoidRootPart")
-
-        local b6Ref = b6Root or (myLower == "b6o6s" and root) or anchorRoot or jojoRoot
-        if b6Ref then
-            local baseCF = b6Ref.CFrame
-            local lookDir = baseCF.LookVector
-            if myLower == "jojo027212" then
-                local behindPos = baseCF.Position - (lookDir * 0.45)
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.AssemblyAngularVelocity = Vector3.zero
-                root.CFrame = CFrame.lookAt(behindPos, behindPos - lookDir)
-            elseif myLower == "b6o6s" then
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.AssemblyAngularVelocity = Vector3.zero
-                root.CFrame = baseCF
-            else
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.AssemblyAngularVelocity = Vector3.zero
-                root.CFrame = baseCF
-            end
-        end
-    elseif customMode == "romanticdance" then
-        local b6Player = findPlayerCaseInsensitive("B6O6S")
-        local jojoPlayer = findPlayerCaseInsensitive("jojo027212")
-        local b6Root = b6Player and b6Player.Character and b6Player.Character:FindFirstChild("HumanoidRootPart")
-        local jojoRoot = jojoPlayer and jojoPlayer.Character and jojoPlayer.Character:FindFirstChild("HumanoidRootPart")
-        local anchorPlayer = findPlayerCaseInsensitive(initiatorName)
-        local anchorRoot = anchorPlayer and anchorPlayer.Character and anchorPlayer.Character:FindFirstChild("HumanoidRootPart")
-
-        local refRoot = b6Root or jojoRoot or anchorRoot
-        if refRoot then
-            local baseCF = refRoot.CFrame
-            local forwardDir = baseCF.LookVector
-            root.AssemblyLinearVelocity = Vector3.zero
-            root.AssemblyAngularVelocity = Vector3.zero
-            root.CFrame = CFrame.lookAt(baseCF.Position, baseCF.Position + forwardDir)
-        end
-    elseif customMode == "kisshug" then
-        local b6Player = findPlayerCaseInsensitive("B6O6S")
-        local jojoPlayer = findPlayerCaseInsensitive("jojo027212")
-        local b6Root = b6Player and b6Player.Character and b6Player.Character:FindFirstChild("HumanoidRootPart")
-        local jojoRoot = jojoPlayer and jojoPlayer.Character and jojoPlayer.Character:FindFirstChild("HumanoidRootPart")
-        local anchorPlayer = findPlayerCaseInsensitive(initiatorName)
-        local anchorRoot = anchorPlayer and anchorPlayer.Character and anchorPlayer.Character:FindFirstChild("HumanoidRootPart")
-
-        local refRoot = b6Root or anchorRoot or jojoRoot
-        if refRoot then
-            local baseCF = refRoot.CFrame
-            local forwardDir = baseCF.LookVector
-            if myLower == "b6o6s" then
-                local frontPos = baseCF.Position
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.AssemblyAngularVelocity = Vector3.zero
-                root.CFrame = CFrame.lookAt(frontPos, frontPos + forwardDir)
-            elseif myLower == "jojo027212" then
-                local backPos = baseCF.Position + (forwardDir * 0.5) - Vector3.new(0, 0.4, 0)
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.AssemblyAngularVelocity = Vector3.zero
-                root.CFrame = CFrame.lookAt(backPos, backPos - forwardDir)
-                applyNearbyWorldPassThrough(root)
-                createFixedFloatPlatformAt(root, humanoid)
-            else
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.AssemblyAngularVelocity = Vector3.zero
-                root.CFrame = baseCF
-            end
-        end
-    elseif customMode == "slap" then
-        local b6Player = findPlayerCaseInsensitive("B6O6S")
-        local jojoPlayer = findPlayerCaseInsensitive("jojo027212")
-        local b6Root = b6Player and b6Player.Character and b6Player.Character:FindFirstChild("HumanoidRootPart")
-        local jojoRoot = jojoPlayer and jojoPlayer.Character and jojoPlayer.Character:FindFirstChild("HumanoidRootPart")
-        local anchorPlayer = findPlayerCaseInsensitive(initiatorName)
-        local anchorRoot = anchorPlayer and anchorPlayer.Character and anchorPlayer.Character:FindFirstChild("HumanoidRootPart")
-
-        local jojoRef = jojoRoot or (myLower == "jojo027212" and root) or anchorRoot or b6Root
-        if jojoRef then
-            local baseCF = jojoRef.CFrame
-            local forwardDir = baseCF.LookVector
-            if myLower == "b6o6s" then
-                local frontPos = baseCF.Position + (forwardDir * 1.8)
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.AssemblyAngularVelocity = Vector3.zero
-                root.CFrame = CFrame.lookAt(frontPos, jojoRef.Position)
-            elseif myLower == "jojo027212" then
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.AssemblyAngularVelocity = Vector3.zero
-                root.CFrame = baseCF
-            else
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.AssemblyAngularVelocity = Vector3.zero
-                root.CFrame = baseCF
-            end
-        end
-    elseif customMode == "lick" then
-        local b6Player = findPlayerCaseInsensitive("B6O6S")
-        local jojoPlayer = findPlayerCaseInsensitive("jojo027212")
-        local b6Root = b6Player and b6Player.Character and b6Player.Character:FindFirstChild("HumanoidRootPart")
-        local jojoRoot = jojoPlayer and jojoPlayer.Character and jojoPlayer.Character:FindFirstChild("HumanoidRootPart")
-        local anchorPlayer = findPlayerCaseInsensitive(initiatorName)
-        local anchorRoot = anchorPlayer and anchorPlayer.Character and anchorPlayer.Character:FindFirstChild("HumanoidRootPart")
-
-        local jojoRef = jojoRoot or (myLower == "jojo027212" and root) or anchorRoot or b6Root
-        if jojoRef then
-            local baseCF = jojoRef.CFrame
-            local forwardDir = baseCF.LookVector
-            if myLower == "b6o6s" then
-                local behindPos = baseCF.Position - (forwardDir * 1.25) - Vector3.new(0, 0.5, 0)
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.AssemblyAngularVelocity = Vector3.zero
-                root.CFrame = CFrame.lookAt(behindPos, behindPos + forwardDir)
-                applyNearbyWorldPassThrough(root)
-                createFixedFloatPlatformAt(root, humanoid)
-            elseif myLower == "jojo027212" then
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.AssemblyAngularVelocity = Vector3.zero
-                root.CFrame = baseCF
-            else
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.AssemblyAngularVelocity = Vector3.zero
-                root.CFrame = baseCF
-            end
-        end
-    elseif customMode == "yummy" then
-        local anchorPlayer = findPlayerCaseInsensitive(initiatorName)
-        local anchorChar = anchorPlayer and anchorPlayer.Character
-        local anchorRoot = anchorChar and anchorChar:FindFirstChild("HumanoidRootPart")
-
-        if anchorRoot then
-            local baseCF = anchorRoot.CFrame
-            if myLower == "jojo027212" then
-                local offsetPos = baseCF.Position - (baseCF.LookVector * 1.0) - Vector3.new(0, 0.5, 0)
-                local _, yRot, _ = baseCF:ToEulerAnglesYXZ()
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.AssemblyAngularVelocity = Vector3.zero
-                root.CFrame = CFrame.new(offsetPos) * CFrame.Angles(0, yRot, 0)
-                applyNearbyWorldPassThrough(root)
-                createFixedFloatPlatformAt(root, humanoid)
-            elseif myLower == "b6o6s" then
-                local raisedPos = baseCF.Position + Vector3.new(0, 0.2, 0)
-                local _, yRot, _ = baseCF:ToEulerAnglesYXZ()
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.AssemblyAngularVelocity = Vector3.zero
-                root.CFrame = CFrame.new(raisedPos) * CFrame.Angles(0, yRot, 0)
-            else
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.AssemblyAngularVelocity = Vector3.zero
-                root.CFrame = baseCF
-            end
-        elseif myLower == "b6o6s" then
-            local raisedPos = root.Position + Vector3.new(0, 0.2, 0)
-            local _, yRot, _ = root.CFrame:ToEulerAnglesYXZ()
-            root.AssemblyLinearVelocity = Vector3.zero
-            root.AssemblyAngularVelocity = Vector3.zero
-            root.CFrame = CFrame.new(raisedPos) * CFrame.Angles(0, yRot, 0)
-        end
-    elseif customMode == "stomp" then
-        local b6Player = findPlayerCaseInsensitive("B6O6S")
-        local jojoPlayer = findPlayerCaseInsensitive("jojo027212")
-        local b6Root = b6Player and b6Player.Character and b6Player.Character:FindFirstChild("HumanoidRootPart")
-        local jojoRoot = jojoPlayer and jojoPlayer.Character and jojoPlayer.Character:FindFirstChild("HumanoidRootPart")
-
-        if myLower == "b6o6s" then
-            local baseRoot = b6Root or jojoRoot
-            if baseRoot then
-                local forwardDir = baseRoot.CFrame.LookVector
-                local frontPos = baseRoot.Position + (forwardDir * 1.5)
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.AssemblyAngularVelocity = Vector3.zero
-                root.CFrame = CFrame.lookAt(frontPos, frontPos + forwardDir)
-            end
-        elseif myLower == "jojo027212" then
-            local deadline = os.clock() + 0.45
-            repeat
-                if not actionState.active or actionState.sequenceId ~= mySeq then return end
-                local liveB6Root = b6Player and b6Player.Character and b6Player.Character:FindFirstChild("HumanoidRootPart")
-                local targetRef = liveB6Root or jojoRoot
-                if targetRef then
-                    local forwardDir = targetRef.CFrame.LookVector
-                    local backPos = targetRef.Position - (forwardDir * 3)
-                    root.AssemblyLinearVelocity = Vector3.zero
-                    root.AssemblyAngularVelocity = Vector3.zero
-                    root.CFrame = CFrame.lookAt(backPos, backPos + forwardDir)
-                end
-                task.wait(0.03)
-            until os.clock() >= deadline
-        end
-    else
-        local otherName = (initiatorLower == "b6o6s") and "jojo027212" or "B6O6S"
-        if myLower ~= initiatorLower then
-            local anchorPlayer = findPlayerCaseInsensitive(initiatorName)
-            local anchorChar = anchorPlayer and anchorPlayer.Character
-            local anchorRoot = anchorChar and anchorChar:FindFirstChild("HumanoidRootPart")
-            if anchorRoot then
-                local closePos = anchorRoot.Position + (anchorRoot.CFrame.LookVector * 1.75)
-                root.CFrame = CFrame.lookAt(closePos, anchorRoot.Position)
-            end
-        else
-            local otherPlayer = findPlayerCaseInsensitive(otherName)
-            local otherChar = otherPlayer and otherPlayer.Character
-            local otherRoot = otherChar and otherChar:FindFirstChild("HumanoidRootPart")
-            if otherRoot then
-                root.CFrame = CFrame.lookAt(root.Position, Vector3.new(otherRoot.Position.X, root.Position.Y, otherRoot.Position.Z))
-            end
-        end
-    end
-
-    task.wait(0.15)
-    if not actionState.active or actionState.sequenceId ~= mySeq then return end
-
-    humanoid.PlatformStand = false
-    humanoid.WalkSpeed = 0
-    if humanoid.UseJumpPower then
-        humanoid.JumpPower = 0
-    else
-        humanoid.JumpHeight = 0
-    end
-
-    if usesFixedPlatform then
-        root.Anchored = false
-        root.AssemblyLinearVelocity = Vector3.zero
-        root.AssemblyAngularVelocity = Vector3.zero
-    else
-        root.Anchored = true
-        root.AssemblyLinearVelocity = Vector3.zero
-        root.AssemblyAngularVelocity = Vector3.zero
-    end
-
-    task.wait(0.05)
-    if not actionState.active or actionState.sequenceId ~= mySeq then return end
-
-    local emoteId = emoteMap and emoteMap[myLower]
-    if emoteId then
-        pcall(function()
-            humanoid:PlayEmoteAndGetAnimTrackById(emoteId)
-        end)
-        if customMode == "slap" and myLower == "jojo027212" then
-            actionState.emoteLoopThread = task.spawn(function()
-                while actionState.active and actionState.sequenceId == mySeq do
-                    task.wait(0.8)
-                    if not actionState.active or actionState.sequenceId ~= mySeq then break end
-                    stopCurrentEmoteTracks(humanoid)
-                    pcall(function()
-                        humanoid:PlayEmoteAndGetAnimTrackById(emoteId)
-                    end)
-                end
-            end)
-        end
-    end
-
-    local isKissSequence = (customMode == "kiss" or customMode == "kisshug")
-
-    if soundConfig and soundConfig.id then
-        if soundConfig.mode == "every1_2s" then
-            startIntervalSound(soundConfig.id, root, 1.2, mySeq)
-        elseif soundConfig.mode == "every1_35s" then
-            startIntervalSound(soundConfig.id, root, 1.35, mySeq)
-        elseif soundConfig.mode == "every1_5s" then
-            startIntervalSound(soundConfig.id, root, 1.5, mySeq)
-        elseif soundConfig.mode == "every1s" then
-            startIntervalSound(soundConfig.id, root, 1, mySeq)
-        else
-            startLoopingSound(soundConfig.id, root, mySeq, isKissSequence)
-        end
-    elseif isKissSequence then
-        spawnSingleKissHeart(mySeq)
-    end
-
-    StopButton.Visible = true
-end
-
--- Helper to add thin black outline to text labels/boxes
 local function applyThinBlackOutline(textObj, thickness)
     if not textObj then return end
     local existing = textObj:FindFirstChild("ThinBlackOutline")
-    if existing then
-        existing:Destroy()
-    end
+    if existing then existing:Destroy() end
     local stroke = Instance.new("UIStroke")
     stroke.Name = "ThinBlackOutline"
     stroke.Color = Color3.fromRGB(0, 0, 0)
@@ -2650,7 +339,6 @@ local function applyThinBlackOutline(textObj, thickness)
     stroke.Parent = textObj
 end
 
--- Helper to render overhead chat bubble on a character's head
 local function showPlayerChatBubble(playerName, text)
     if not text or text == "" then return end
     pcall(function()
@@ -2663,16 +351,13 @@ local function showPlayerChatBubble(playerName, text)
     end)
 end
 
--- JSONBin Request & Serialized Write Queue (fast single-PUT write)
-local cachedBinRecord = {
-    messages = {},
-    adminCommand = nil
-}
+-- Shared JSONBin Client
+local cachedBinRecord = { messages = {}, adminCommand = nil }
+local writeQueue = {}
+local isProcessingQueue = false
 
 local function requestJsonBin(method, endpointSuffix, bodyTable)
-    local headers = {
-        ["X-Master-Key"] = API_KEY
-    }
+    local headers = { ["X-Master-Key"] = API_KEY }
     local payload = {
         Url = "https://api.jsonbin.io/v3/b/" .. BIN_ID .. (endpointSuffix or ""),
         Method = method,
@@ -2682,10 +367,7 @@ local function requestJsonBin(method, endpointSuffix, bodyTable)
         headers["Content-Type"] = "application/json"
         payload.Body = HttpService:JSONEncode(bodyTable)
     end
-
-    local ok, res = pcall(function()
-        return httpRequest(payload)
-    end)
+    local ok, res = pcall(function() return httpRequest(payload) end)
     if ok and res and (res.StatusCode == nil or (res.StatusCode >= 200 and res.StatusCode < 300)) then
         return true, res
     end
@@ -2695,9 +377,7 @@ end
 local function fetchLatestBinRecord()
     local ok, res = requestJsonBin("GET", "/latest", nil)
     if ok and res and res.Body then
-        local parsedOk, decoded = pcall(function()
-            return HttpService:JSONDecode(res.Body)
-        end)
+        local parsedOk, decoded = pcall(function() return HttpService:JSONDecode(res.Body) end)
         if parsedOk and type(decoded) == "table" and type(decoded.record) == "table" then
             cachedBinRecord.messages = type(decoded.record.messages) == "table" and decoded.record.messages or cachedBinRecord.messages
             cachedBinRecord.adminCommand = decoded.record.adminCommand
@@ -2707,22 +387,16 @@ local function fetchLatestBinRecord()
     return false, cachedBinRecord
 end
 
-local writeQueue = {}
-local isProcessingQueue = false
-
 local function enqueueBinMutation(mutateFn, onComplete)
     table.insert(writeQueue, { fn = mutateFn, onComplete = onComplete })
     if isProcessingQueue then return end
     isProcessingQueue = true
-
     task.spawn(function()
         while #writeQueue > 0 do
             local entry = table.remove(writeQueue, 1)
-            local fn = entry.fn
-            local onCompleteFn = entry.onComplete
             local wroteOk = false
             pcall(function()
-                local nextPayload = fn(cachedBinRecord)
+                local nextPayload = entry.fn(cachedBinRecord)
                 if type(nextPayload) == "table" then
                     cachedBinRecord.messages = nextPayload.messages or cachedBinRecord.messages
                     cachedBinRecord.adminCommand = nextPayload.adminCommand
@@ -2733,119 +407,40 @@ local function enqueueBinMutation(mutateFn, onComplete)
                     wroteOk = putOk == true
                 end
             end)
-            if wroteOk and onCompleteFn then
-                pcall(onCompleteFn)
-            end
+            if wroteOk and entry.onComplete then pcall(entry.onComplete) end
         end
         isProcessingQueue = false
     end)
 end
 
--- Sends private admin command without showing anything in chat (spam allowed)
 local function sendPrivateCommand(commandName)
     enqueueBinMutation(function(record)
         local messages = {}
-        for i, m in ipairs(record.messages or {}) do
-            messages[i] = m
-        end
+        for i, m in ipairs(record.messages or {}) do messages[i] = m end
         local cmdId = tostring(os.clock()) .. "_" .. tostring(os.time()) .. "_" .. tostring(math.random(100000, 999999))
-        local newCmd = {
-            id = cmdId,
-            sender = USERNAME,
-            command = commandName,
-            time = os.time()
-        }
         return {
             messages = messages,
-            adminCommand = newCmd
+            adminCommand = { id = cmdId, sender = USERNAME, command = commandName, time = os.time() }
         }
     end)
 end
 
-local function dispatchPrivateCommandSafely(commandName)
-    if not isAdmin(USERNAME) then return end
-    sendPrivateCommand(commandName)
-end
-
-StopButton.MouseButton1Click:Connect(function()
-    unfreezeAction(false)
-    if isAdmin(USERNAME) then
-        dispatchPrivateCommandSafely("Stop!")
-    end
-end)
-
-WearButton.MouseButton1Click:Connect(function()
-    restoreClothesOnly()
-    if isAdmin(USERNAME) then
-        dispatchPrivateCommandSafely("Unstrip!")
-    end
-end)
-
-LocalPlayer.CharacterAdded:Connect(function(newChar)
-    actionState.sequenceId = actionState.sequenceId + 1
-    actionState.stripActive = false
-    actionState.oilActive = false
-    actionState.savedMaterials = {}
-    actionState.headlessActive = false
-    stopKissHeartParticles()
-    clearPoofFolders()
-    stopEmoteLoop()
-    stopActionSound()
-    actionState.hiddenClothes = {}
-    actionState.active = false
-    setPassThroughNoPush(false, false)
-    StopButton.Visible = false
-
-    local keepAssemblies = actionState.assembliesActive and JOJO_BALL_CONFIG.ReattachOnRespawn
-    if not keepAssemblies then
-        destroySpawnedAssemblies()
-        WearButton.Visible = false
-    end
-
-    task.defer(function()
-        local hum = newChar and newChar:FindFirstChildOfClass("Humanoid")
-        if hum then
-            syncBaselineFromHumanoid(hum)
-            if actionState.antiSitActive then
-                bindHumanoidAntiSit(newChar)
-            end
-        end
-        if keepAssemblies then
-            newChar:WaitForChild("HumanoidRootPart", 5)
-            task.wait(0.2)
-            if actionState.assembliesActive and LocalPlayer.Character == newChar then
-                activateTorsoAssembliesForCharacters()
-                WearButton.Visible = true
-            end
-        end
-    end)
-end)
-
--- Create Dedicated Toggle ScreenGui with Maximum Priority
+-- Toggle Button GUI
 local ToggleScreenGui = Instance.new("ScreenGui")
 ToggleScreenGui.Name = "DeltaToggleGui"
 ToggleScreenGui.ResetOnSpawn = false
 ToggleScreenGui.DisplayOrder = 2147483647
 ToggleScreenGui.Parent = CoreGui
 
--- Floating Toggle Button
 local ToggleButton = Instance.new("ImageButton")
 ToggleButton.Size = UDim2.new(0, 40, 0, 40)
-
 local defaultTogglePos = UDim2.new(0, 15, 0.4, 0)
 if writefile and readfile and isfile and isfile(TOGGLE_SAVE_FILE) then
-    local success, data = pcall(function()
-        return HttpService:JSONDecode(readfile(TOGGLE_SAVE_FILE))
-    end)
-    if success and data and data.X and data.Y then
-        ToggleButton.Position = UDim2.new(0, data.X, 0, data.Y)
-    else
-        ToggleButton.Position = defaultTogglePos
-    end
+    local success, data = pcall(function() return HttpService:JSONDecode(readfile(TOGGLE_SAVE_FILE)) end)
+    ToggleButton.Position = (success and data and data.X and data.Y) and UDim2.new(0, data.X, 0, data.Y) or defaultTogglePos
 else
     ToggleButton.Position = defaultTogglePos
 end
-
 ToggleButton.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
 ToggleButton.BackgroundTransparency = 0.3
 ToggleButton.Image = "rbxassetid://93137947315746"
@@ -2862,7 +457,6 @@ ToggleStroke.Color = isLocked and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(1
 ToggleStroke.Thickness = 2
 ToggleStroke.Parent = ToggleButton
 
--- Unread Message Badge on Toggle Button
 local UnreadBadge = Instance.new("TextLabel")
 UnreadBadge.Size = UDim2.new(0, 18, 0, 18)
 UnreadBadge.Position = UDim2.new(1, -6, 0, -6)
@@ -2885,47 +479,36 @@ ToggleButton.InputEnded:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
         if writefile then
             task.delay(0.1, function()
-                local posData = {
-                    X = ToggleButton.AbsolutePosition.X,
-                    Y = ToggleButton.AbsolutePosition.Y
-                }
                 pcall(function()
-                    writefile(TOGGLE_SAVE_FILE, HttpService:JSONEncode(posData))
+                    writefile(TOGGLE_SAVE_FILE, HttpService:JSONEncode({
+                        X = ToggleButton.AbsolutePosition.X,
+                        Y = ToggleButton.AbsolutePosition.Y
+                    }))
                 end)
             end)
         end
     end
 end)
 
--- Main Window ScreenGui
+-- Main Chat Window
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "DeltaChatGui"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.DisplayOrder = 999999
 ScreenGui.Parent = CoreGui
 
--- Main Chat Frame (Active = true blocks clicks behind GUI)
 local MainFrame = Instance.new("Frame")
 MainFrame.AnchorPoint = Vector2.new(0, 0)
 
 local function applyMasterScale(scaleVal)
-    local width = scaleVal
-    local height = math.floor(scaleVal * 0.64)
-    MainFrame.Size = UDim2.new(0, width, 0, height)
+    MainFrame.Size = UDim2.new(0, scaleVal, 0, math.floor(scaleVal * 0.64))
 end
 applyMasterScale(currentSettings.ScaleFactor)
 
--- Load Exact Saved Position on Rejoin
 local defaultMainPos = UDim2.new(0, 100, 0, 100)
 if writefile and readfile and isfile and isfile(MAIN_SAVE_FILE) then
-    local success, data = pcall(function()
-        return HttpService:JSONDecode(readfile(MAIN_SAVE_FILE))
-    end)
-    if success and data and data.X and data.Y then
-        MainFrame.Position = UDim2.new(0, data.X, 0, data.Y)
-    else
-        MainFrame.Position = defaultMainPos
-    end
+    local success, data = pcall(function() return HttpService:JSONDecode(readfile(MAIN_SAVE_FILE)) end)
+    MainFrame.Position = (success and data and data.X and data.Y) and UDim2.new(0, data.X, 0, data.Y) or defaultMainPos
 else
     MainFrame.Position = defaultMainPos
 end
@@ -2941,7 +524,6 @@ local UICorner = Instance.new("UICorner")
 UICorner.CornerRadius = UDim.new(0, 6)
 UICorner.Parent = MainFrame
 
--- Romantic Mode Background Image
 local BackgroundImage = Instance.new("ImageLabel")
 BackgroundImage.Size = UDim2.new(1, 0, 1, 0)
 BackgroundImage.BackgroundTransparency = 1
@@ -2977,7 +559,6 @@ UIStroke.Thickness = 2
 UIStroke.ZIndex = 4
 UIStroke.Parent = MainFrame
 
--- Dedicated Top Bar for Emojis: 💓, 👤, ⚙️, 🔓
 local TopBar = Instance.new("Frame")
 TopBar.Name = "TopBar"
 TopBar.Size = UDim2.new(1, 0, 0, 30)
@@ -2993,7 +574,6 @@ local TopBarCorner = Instance.new("UICorner")
 TopBarCorner.CornerRadius = UDim.new(0, 6)
 TopBarCorner.Parent = TopBar
 
--- Settings Menu Frame (Permanent transparent background)
 local SettingsFrame = Instance.new("ScrollingFrame")
 SettingsFrame.Size = UDim2.new(0, 175, 1, 0)
 SettingsFrame.Position = UDim2.new(1, 6, 0, 0)
@@ -3011,7 +591,7 @@ SettingsCorner.CornerRadius = UDim.new(0, 6)
 SettingsCorner.Parent = SettingsFrame
 
 local SettingsStroke = Instance.new("UIStroke")
-SettingsStroke.Color = currentSettings.RomanticMode and Color3.fromRGB(255, 105, 180) or (isLocked and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(120, 120, 120))
+SettingsStroke.Color = UIStroke.Color
 SettingsStroke.Thickness = 2
 SettingsStroke.Parent = SettingsFrame
 
@@ -3019,137 +599,6 @@ local SettingsList = Instance.new("UIListLayout")
 SettingsList.SortOrder = Enum.SortOrder.LayoutOrder
 SettingsList.Padding = UDim.new(0, 6)
 SettingsList.Parent = SettingsFrame
-
--- Commands Menu Frame (👤) (Permanent transparent background)
-local CommandsFrame = Instance.new("ScrollingFrame")
-CommandsFrame.Size = UDim2.new(0, 130, 0, 240)
-CommandsFrame.Position = UDim2.new(1, 6, 0, 0)
-CommandsFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-CommandsFrame.BackgroundTransparency = MENU_TRANSPARENCY
-CommandsFrame.BorderSizePixel = 0
-CommandsFrame.Active = true
-CommandsFrame.Visible = false
-CommandsFrame.CanvasSize = UDim2.new(0, 0, 0, 274)
-CommandsFrame.ScrollBarThickness = 2
-CommandsFrame.ZIndex = 25
-CommandsFrame.Parent = MainFrame
-
-local CommandsCorner = Instance.new("UICorner")
-CommandsCorner.CornerRadius = UDim.new(0, 6)
-CommandsCorner.Parent = CommandsFrame
-
-local CommandsStroke = Instance.new("UIStroke")
-CommandsStroke.Color = currentSettings.RomanticMode and Color3.fromRGB(255, 105, 180) or (isLocked and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(120, 120, 120))
-CommandsStroke.Thickness = 2
-CommandsStroke.Parent = CommandsFrame
-
-local CommandsTitle = Instance.new("TextLabel")
-CommandsTitle.Size = UDim2.new(1, 0, 0, 20)
-CommandsTitle.Position = UDim2.new(0, 0, 0, 4)
-CommandsTitle.BackgroundTransparency = 1
-CommandsTitle.TextColor3 = Color3.fromRGB(240, 240, 240)
-CommandsTitle.TextSize = 11
-CommandsTitle.Font = Enum.Font.SourceSansBold
-CommandsTitle.Text = "Commands"
-CommandsTitle.ZIndex = 26
-CommandsTitle.Parent = CommandsFrame
-applyThinBlackOutline(CommandsTitle, 1)
-
--- Heart Commands Menu Frame (💓)
-local HeartCommandsFrame = Instance.new("ScrollingFrame")
-HeartCommandsFrame.Size = UDim2.new(0, 130, 0, 240)
-HeartCommandsFrame.Position = UDim2.new(1, 6, 0, 0)
-HeartCommandsFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-HeartCommandsFrame.BackgroundTransparency = MENU_TRANSPARENCY
-HeartCommandsFrame.BorderSizePixel = 0
-HeartCommandsFrame.Active = true
-HeartCommandsFrame.Visible = false
-HeartCommandsFrame.CanvasSize = UDim2.new(0, 0, 0, 376)
-HeartCommandsFrame.ScrollBarThickness = 2
-HeartCommandsFrame.ZIndex = 25
-HeartCommandsFrame.Parent = MainFrame
-
-local HeartCommandsCorner = Instance.new("UICorner")
-HeartCommandsCorner.CornerRadius = UDim.new(0, 6)
-HeartCommandsCorner.Parent = HeartCommandsFrame
-
-local HeartCommandsStroke = Instance.new("UIStroke")
-HeartCommandsStroke.Color = currentSettings.RomanticMode and Color3.fromRGB(255, 105, 180) or (isLocked and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(120, 120, 120))
-HeartCommandsStroke.Thickness = 2
-HeartCommandsStroke.Parent = HeartCommandsFrame
-
-local HeartCommandsTitle = Instance.new("TextLabel")
-HeartCommandsTitle.Size = UDim2.new(1, 0, 0, 20)
-HeartCommandsTitle.Position = UDim2.new(0, 0, 0, 4)
-HeartCommandsTitle.BackgroundTransparency = 1
-HeartCommandsTitle.TextColor3 = Color3.fromRGB(240, 240, 240)
-HeartCommandsTitle.TextSize = 11
-HeartCommandsTitle.Font = Enum.Font.SourceSansBold
-HeartCommandsTitle.Text = "Heart Commands"
-HeartCommandsTitle.ZIndex = 26
-HeartCommandsTitle.Parent = HeartCommandsFrame
-applyThinBlackOutline(HeartCommandsTitle, 1)
-
-local UNIFIED_CMD_COLOR = Color3.fromRGB(255, 105, 180)
-
-local function createCommandButton(parentFrame, labelText, yPos)
-    local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(1, -16, 0, 28)
-    btn.Position = UDim2.new(0, 8, 0, yPos)
-    btn.BackgroundColor3 = UNIFIED_CMD_COLOR
-    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    btn.TextSize = 12
-    btn.Font = Enum.Font.SourceSansBold
-    btn.Text = labelText
-    btn.BorderSizePixel = 0
-    btn.Active = true
-    btn.ZIndex = 26
-    btn.Parent = parentFrame
-    applyThinBlackOutline(btn, 1)
-
-    local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, 5)
-    corner.Parent = btn
-
-    return btn
-end
-
-local BringCommandBtn = createCommandButton(CommandsFrame, "سحب", 28)
-local HugCommandBtn = createCommandButton(CommandsFrame, "حضن", 62)
-local KissCommandBtn = createCommandButton(CommandsFrame, "شفشفه", 96)
-local StompCommandBtn = createCommandButton(CommandsFrame, "دعس", 130)
-local KissHugCommandBtn = createCommandButton(CommandsFrame, "شفشفه بالحضن", 164)
-local SlapCommandBtn = createCommandButton(CommandsFrame, "تصفيق", 198)
-local RomanticDanceCommandBtn = createCommandButton(CommandsFrame, "رقصه رومانسية", 232)
-
-SitToggleCommandBtn = createCommandButton(HeartCommandsFrame, "Anti Sit", 28)
-updateSitToggleLabel = function()
-    if SitToggleCommandBtn then
-        SitToggleCommandBtn.Text = actionState.antiSitActive and "Enable Sit" or "Anti Sit"
-    end
-end
-updateSitToggleLabel()
-
-DarkCommandBtn = createCommandButton(HeartCommandsFrame, "ظلام زياده", 62)
-QualityCommandBtn = createCommandButton(HeartCommandsFrame, "جوده حلوه", 96)
-
-updateDarkQualityLabels = function()
-    if DarkCommandBtn then
-        DarkCommandBtn.Text = actionState.darkModeActive and "إلغاء الظلام" or "ظلام زياده"
-    end
-    if QualityCommandBtn then
-        QualityCommandBtn.Text = actionState.goodQualityActive and "إلغاء الجودة" or "جوده حلوه"
-    end
-end
-updateDarkQualityLabels()
-
-local StripCommandBtn = createCommandButton(HeartCommandsFrame, "تفصيخ", 130)
-local OilCommandBtn = createCommandButton(HeartCommandsFrame, "زيت", 164)
-local LickCommandBtn = createCommandButton(HeartCommandsFrame, "لحس", 198)
-local YummyCommandBtn = createCommandButton(HeartCommandsFrame, "يميمي", 232)
-local CreamCommandBtn = createCommandButton(HeartCommandsFrame, "كريمه", 266)
-local SuckCommandBtn = createCommandButton(HeartCommandsFrame, "مص", 300)
-local BounceCommandBtn = createCommandButton(HeartCommandsFrame, "نقز", 334)
 
 local function createSettingLabel(text)
     local lbl = Instance.new("TextLabel")
@@ -3164,88 +613,6 @@ local function createSettingLabel(text)
     lbl.Parent = SettingsFrame
     applyThinBlackOutline(lbl, 1)
     return lbl
-end
-
--- Pure White Release-to-Scale Sliders
-local function createSlider(titlePrefix, minVal, maxVal, currentVal, onSlideChanged, onSlideFinished)
-    local label = createSettingLabel(titlePrefix .. ": " .. currentVal)
-    
-    local sliderBar = Instance.new("Frame")
-    sliderBar.Size = UDim2.new(1, -16, 0, 6)
-    sliderBar.Position = UDim2.new(0, 8, 0, 0)
-    sliderBar.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
-    sliderBar.BackgroundTransparency = 0.3
-    sliderBar.BorderSizePixel = 0
-    sliderBar.Active = true
-    sliderBar.ZIndex = 21
-    sliderBar.Parent = SettingsFrame
-    
-    local barCorner = Instance.new("UICorner")
-    barCorner.CornerRadius = UDim.new(1, 0)
-    barCorner.Parent = sliderBar
-    
-    local fillBar = Instance.new("Frame")
-    fillBar.Size = UDim2.new((currentVal - minVal) / (maxVal - minVal), 0, 1, 0)
-    fillBar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-    fillBar.BorderSizePixel = 0
-    fillBar.ZIndex = 21
-    fillBar.Parent = sliderBar
-    
-    local fillCorner = Instance.new("UICorner")
-    fillCorner.CornerRadius = UDim.new(1, 0)
-    fillCorner.Parent = fillBar
-    
-    local knob = Instance.new("Frame")
-    knob.Size = UDim2.new(0, 12, 0, 12)
-    knob.Position = UDim2.new(1, -6, 0.5, -6)
-    knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-    knob.ZIndex = 22
-    knob.Parent = fillBar
-    
-    local knobCorner = Instance.new("UICorner")
-    knobCorner.CornerRadius = UDim.new(1, 0)
-    knobCorner.Parent = knob
-    
-    local draggingSlider = false
-    local latestVal = currentVal
-    
-    sliderBar.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            draggingSlider = true
-            local pos = input.Position.X
-            local barAbsolutePos = sliderBar.AbsolutePosition.X
-            local barAbsoluteSize = sliderBar.AbsoluteSize.X
-            if barAbsoluteSize > 0 then
-                local viewportScale = math.clamp((pos - barAbsolutePos) / barAbsoluteSize, 0, 1)
-                fillBar.Size = UDim2.new(viewportScale, 0, 1, 0)
-                latestVal = math.floor(minVal + (maxVal - minVal) * viewportScale)
-                label.Text = titlePrefix .. ": " .. latestVal .. "  "
-                if onSlideChanged then onSlideChanged(latestVal, false) end
-            end
-        end
-    end)
-    
-    UserInputService.InputEnded:Connect(function(input)
-        if draggingSlider and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
-            draggingSlider = false
-            if onSlideFinished then onSlideFinished(latestVal) end
-        end
-    end)
-    
-    UserInputService.InputChanged:Connect(function(input)
-        if draggingSlider and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-            local pos = input.Position.X
-            local barAbsolutePos = sliderBar.AbsolutePosition.X
-            local barAbsoluteSize = sliderBar.AbsoluteSize.X
-            if barAbsoluteSize > 0 then
-                local viewportScale = math.clamp((pos - barAbsolutePos) / barAbsoluteSize, 0, 1)
-                fillBar.Size = UDim2.new(viewportScale, 0, 1, 0)
-                latestVal = math.floor(minVal + (maxVal - minVal) * viewportScale)
-                label.Text = titlePrefix .. ": " .. latestVal .. "  "
-                if onSlideChanged then onSlideChanged(latestVal, false) end
-            end
-        end
-    end)
 end
 
 local ChatScroll, TextBox
@@ -3264,45 +631,87 @@ local function saveSettingsFile()
     end
 end
 
--- 1. حجم الشات
-createSlider("حجم الشات", 220, 400, currentSettings.ScaleFactor, 
+local function createSlider(titlePrefix, minVal, maxVal, currentVal, onSlideChanged, onSlideFinished)
+    local label = createSettingLabel(titlePrefix .. ": " .. currentVal)
+    local sliderBar = Instance.new("Frame")
+    sliderBar.Size = UDim2.new(1, -16, 0, 6)
+    sliderBar.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+    sliderBar.BackgroundTransparency = 0.3
+    sliderBar.BorderSizePixel = 0
+    sliderBar.Active = true
+    sliderBar.ZIndex = 21
+    sliderBar.Parent = SettingsFrame
+    Instance.new("UICorner", sliderBar).CornerRadius = UDim.new(1, 0)
+
+    local fillBar = Instance.new("Frame")
+    fillBar.Size = UDim2.new((currentVal - minVal) / (maxVal - minVal), 0, 1, 0)
+    fillBar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    fillBar.BorderSizePixel = 0
+    fillBar.ZIndex = 21
+    fillBar.Parent = sliderBar
+    Instance.new("UICorner", fillBar).CornerRadius = UDim.new(1, 0)
+
+    local knob = Instance.new("Frame")
+    knob.Size = UDim2.new(0, 12, 0, 12)
+    knob.Position = UDim2.new(1, -6, 0.5, -6)
+    knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    knob.ZIndex = 22
+    knob.Parent = fillBar
+    Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
+
+    local draggingSlider = false
+    local latestVal = currentVal
+
+    local function updateFromX(posX)
+        local barPos = sliderBar.AbsolutePosition.X
+        local barSize = sliderBar.AbsoluteSize.X
+        if barSize > 0 then
+            local alpha = math.clamp((posX - barPos) / barSize, 0, 1)
+            fillBar.Size = UDim2.new(alpha, 0, 1, 0)
+            latestVal = math.floor(minVal + (maxVal - minVal) * alpha)
+            label.Text = titlePrefix .. ": " .. latestVal .. "  "
+            if onSlideChanged then onSlideChanged(latestVal, false) end
+        end
+    end
+
+    sliderBar.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            draggingSlider = true
+            updateFromX(input.Position.X)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if draggingSlider and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+            draggingSlider = false
+            if onSlideFinished then onSlideFinished(latestVal) end
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if draggingSlider and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            updateFromX(input.Position.X)
+        end
+    end)
+end
+
+createSlider("حجم الشات", 220, 400, currentSettings.ScaleFactor,
     function(val) currentSettings.ScaleFactor = val end,
-    function(val)
-        applyMasterScale(val)
-        saveSettingsFile()
-    end
+    function(val) applyMasterScale(val); saveSettingsFile() end
 )
-
--- 2. حجم الخط
-createSlider("حجم الخط", 10, 20, currentSettings.TextSize, 
-    function(val)
-        currentSettings.TextSize = val
-        if TextBox then TextBox.TextSize = val end
-    end,
-    function(val)
-        saveSettingsFile()
-    end
+createSlider("حجم الخط", 10, 20, currentSettings.TextSize,
+    function(val) currentSettings.TextSize = val; if TextBox then TextBox.TextSize = val end end,
+    function(val) saveSettingsFile() end
 )
-
--- 3. الشفافية
-createSlider("الشفافية", 10, 90, math.floor(currentSettings.Transparency * 100), 
+createSlider("الشفافية", 10, 90, math.floor(currentSettings.Transparency * 100),
     function(val)
-        local trans = val / 100
-        currentSettings.Transparency = trans
+        currentSettings.Transparency = val / 100
         applyTransparencyAndModeVisuals()
         SettingsFrame.BackgroundTransparency = MENU_TRANSPARENCY
-        CommandsFrame.BackgroundTransparency = MENU_TRANSPARENCY
-        HeartCommandsFrame.BackgroundTransparency = MENU_TRANSPARENCY
     end,
-    function(val)
-        saveSettingsFile()
-    end
+    function(val) saveSettingsFile() end
 )
 
--- 4. اظهار الدولة
 local regionToggleBtn = Instance.new("TextButton")
 regionToggleBtn.Size = UDim2.new(1, -16, 0, 20)
-regionToggleBtn.Position = UDim2.new(0, 8, 0, 0)
 regionToggleBtn.BackgroundColor3 = currentSettings.ShowRegion and Color3.fromRGB(0, 170, 0) or Color3.fromRGB(170, 0, 0)
 regionToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 regionToggleBtn.TextSize = 10
@@ -3312,8 +721,7 @@ regionToggleBtn.Active = true
 regionToggleBtn.ZIndex = 21
 regionToggleBtn.Parent = SettingsFrame
 applyThinBlackOutline(regionToggleBtn, 1)
-
-local regCorner = Instance.new("UICorner") regCorner.CornerRadius = UDim.new(0, 4) regCorner.Parent = regionToggleBtn
+Instance.new("UICorner", regionToggleBtn).CornerRadius = UDim.new(0, 4)
 
 regionToggleBtn.MouseButton1Click:Connect(function()
     currentSettings.ShowRegion = not currentSettings.ShowRegion
@@ -3322,10 +730,8 @@ regionToggleBtn.MouseButton1Click:Connect(function()
     saveSettingsFile()
 end)
 
--- 5. الوضع الرومنسي
 local romanticToggleBtn = Instance.new("TextButton")
 romanticToggleBtn.Size = UDim2.new(1, -16, 0, 20)
-romanticToggleBtn.Position = UDim2.new(0, 8, 0, 0)
 romanticToggleBtn.BackgroundColor3 = currentSettings.RomanticMode and Color3.fromRGB(255, 105, 180) or Color3.fromRGB(170, 0, 0)
 romanticToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 romanticToggleBtn.TextSize = 10
@@ -3335,28 +741,21 @@ romanticToggleBtn.Active = true
 romanticToggleBtn.ZIndex = 21
 romanticToggleBtn.Parent = SettingsFrame
 applyThinBlackOutline(romanticToggleBtn, 1)
-
-local romCorner = Instance.new("UICorner") romCorner.CornerRadius = UDim.new(0, 4) romCorner.Parent = romanticToggleBtn
+Instance.new("UICorner", romanticToggleBtn).CornerRadius = UDim.new(0, 4)
 
 romanticToggleBtn.MouseButton1Click:Connect(function()
     currentSettings.RomanticMode = not currentSettings.RomanticMode
     romanticToggleBtn.BackgroundColor3 = currentSettings.RomanticMode and Color3.fromRGB(255, 105, 180) or Color3.fromRGB(170, 0, 0)
     romanticToggleBtn.Text = "الوضع الرومنسي: " .. (currentSettings.RomanticMode and "ON" or "OFF")
-    
     applyTransparencyAndModeVisuals()
     SettingsFrame.BackgroundTransparency = MENU_TRANSPARENCY
-    CommandsFrame.BackgroundTransparency = MENU_TRANSPARENCY
-    HeartCommandsFrame.BackgroundTransparency = MENU_TRANSPARENCY
     local strokeColor = currentSettings.RomanticMode and Color3.fromRGB(255, 105, 180) or (isLocked and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(120, 120, 120))
     UIStroke.Color = strokeColor
     SettingsStroke.Color = strokeColor
-    CommandsStroke.Color = strokeColor
-    HeartCommandsStroke.Color = strokeColor
-    
     saveSettingsFile()
 end)
 
--- Top Bar Emoji Buttons in order: 💓, 👤, ⚙️, 🔓
+-- TopBar emojis: 💓, 👤, ⚙️, 🔓 (commands are handled externally by Script #2)
 local HeartButton = Instance.new("TextButton")
 HeartButton.Name = "HeartEmojiButton"
 HeartButton.Size = UDim2.new(0, 26, 0, 26)
@@ -3401,31 +800,39 @@ LockButton.Active = true
 LockButton.ZIndex = 5
 LockButton.Parent = TopBar
 
-SettingsButton.MouseButton1Click:Connect(function()
-    SettingsFrame.Visible = not SettingsFrame.Visible
-    if SettingsFrame.Visible then
-        CommandsFrame.Visible = false
-        HeartCommandsFrame.Visible = false
+-- Bridge exposed for the external Commands Loadstring
+_G.DeltaChatBridge = _G.DeltaChatBridge or {}
+_G.DeltaChatBridge.MainFrame = MainFrame
+_G.DeltaChatBridge.TopBar = TopBar
+_G.DeltaChatBridge.IsAdmin = isAdmin(USERNAME)
+_G.DeltaChatBridge.Username = USERNAME
+_G.DeltaChatBridge.SendPrivateCommand = sendPrivateCommand
+_G.DeltaChatBridge.GetMenuTransparency = function() return MENU_TRANSPARENCY end
+_G.DeltaChatBridge.GetAccentColor = function()
+    return currentSettings.RomanticMode and Color3.fromRGB(255, 105, 180) or (isLocked and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(120, 120, 120))
+end
+
+HeartButton.MouseButton1Click:Connect(function()
+    SettingsFrame.Visible = false
+    if _G.DeltaChatBridge and _G.DeltaChatBridge.OnHeartClicked then
+        _G.DeltaChatBridge.OnHeartClicked()
     end
 end)
 
 CommandsButton.MouseButton1Click:Connect(function()
-    CommandsFrame.Visible = not CommandsFrame.Visible
-    if CommandsFrame.Visible then
-        SettingsFrame.Visible = false
-        HeartCommandsFrame.Visible = false
+    SettingsFrame.Visible = false
+    if _G.DeltaChatBridge and _G.DeltaChatBridge.OnUserClicked then
+        _G.DeltaChatBridge.OnUserClicked()
     end
 end)
 
-HeartButton.MouseButton1Click:Connect(function()
-    HeartCommandsFrame.Visible = not HeartCommandsFrame.Visible
-    if HeartCommandsFrame.Visible then
-        SettingsFrame.Visible = false
-        CommandsFrame.Visible = false
+SettingsButton.MouseButton1Click:Connect(function()
+    SettingsFrame.Visible = not SettingsFrame.Visible
+    if SettingsFrame.Visible and _G.DeltaChatBridge and _G.DeltaChatBridge.CloseCommandMenus then
+        _G.DeltaChatBridge.CloseCommandMenus()
     end
 end)
 
--- Invisible Extended Drag Bar on the left side of TopBar
 local DragBar = Instance.new("TextButton")
 DragBar.Name = "TopBarDragStrip"
 DragBar.Size = UDim2.new(1, -112, 1, 0)
@@ -3444,17 +851,15 @@ DragBar.InputBegan:Connect(function(input)
         dragging = true
         dragStart = input.Position
         startPos = MainFrame.Position
-        
         input.Changed:Connect(function()
             if input.UserInputState == Enum.UserInputState.End then
                 dragging = false
                 if writefile then
-                    local posData = {
-                        X = MainFrame.AbsolutePosition.X,
-                        Y = MainFrame.AbsolutePosition.Y
-                    }
                     pcall(function()
-                        writefile(MAIN_SAVE_FILE, HttpService:JSONEncode(posData))
+                        writefile(MAIN_SAVE_FILE, HttpService:JSONEncode({
+                            X = MainFrame.AbsolutePosition.X,
+                            Y = MainFrame.AbsolutePosition.Y
+                        }))
                     end)
                 end
             end
@@ -3472,49 +877,32 @@ end)
 UserInputService.InputChanged:Connect(function(input)
     if dragging and input == dragInput and not isLocked then
         local delta = input.Position - dragStart
-        MainFrame.Position = UDim2.new(
-            startPos.X.Scale, 
-            startPos.X.Offset + delta.X, 
-            startPos.Y.Scale, 
-            startPos.Y.Offset + delta.Y
-        )
+        MainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
     end
 end)
 
-local function setToggleLockState(locked)
-    ToggleButton.Draggable = not locked
-    ToggleStroke.Color = locked and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(120, 120, 120)
-end
-
 LockButton.MouseButton1Click:Connect(function()
     isLocked = not isLocked
-    setToggleLockState(isLocked)
+    ToggleButton.Draggable = not isLocked
+    ToggleStroke.Color = isLocked and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(120, 120, 120)
+    LockButton.Text = isLocked and "🔒" or "🔓"
+    local strokeColor = _G.DeltaChatBridge.GetAccentColor()
+    UIStroke.Color = strokeColor
+    SettingsStroke.Color = strokeColor
     if isLocked then
-        LockButton.Text = "🔒"
-        local strokeColor = currentSettings.RomanticMode and Color3.fromRGB(255, 105, 180) or (isLocked and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(120, 120, 120))
-        UIStroke.Color = strokeColor
-        SettingsStroke.Color = strokeColor
-        CommandsStroke.Color = strokeColor
-        HeartCommandsStroke.Color = strokeColor
         SettingsFrame.Visible = false
-        CommandsFrame.Visible = false
-        HeartCommandsFrame.Visible = false
-    else
-        LockButton.Text = "🔓"
-        local strokeColor = currentSettings.RomanticMode and Color3.fromRGB(255, 105, 180) or (isLocked and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(120, 120, 120))
-        UIStroke.Color = strokeColor
-        SettingsStroke.Color = strokeColor
-        CommandsStroke.Color = strokeColor
-        HeartCommandsStroke.Color = strokeColor
+        if _G.DeltaChatBridge and _G.DeltaChatBridge.CloseCommandMenus then
+            _G.DeltaChatBridge.CloseCommandMenus()
+        end
     end
-    MainFrame.Active = true
-    
+    if _G.DeltaChatBridge and _G.DeltaChatBridge.OnLockChanged then
+        _G.DeltaChatBridge.OnLockChanged(isLocked)
+    end
     if writefile then
         pcall(function() writefile(LOCK_SAVE_FILE, HttpService:JSONEncode({Locked = isLocked})) end)
     end
 end)
 
--- Chat Log ScrollingFrame positioned below the TopBar
 ChatScroll = Instance.new("ScrollingFrame")
 ChatScroll.Size = UDim2.new(1, -16, 1, -78)
 ChatScroll.Position = UDim2.new(0, 8, 0, 34)
@@ -3531,7 +919,6 @@ UIListLayout.SortOrder = Enum.SortOrder.LayoutOrder
 UIListLayout.Padding = UDim.new(0, 4)
 UIListLayout.Parent = ChatScroll
 
--- Text Input Box
 TextBox = Instance.new("TextBox")
 TextBox.Size = UDim2.new(1, -44, 0, 32)
 TextBox.Position = UDim2.new(0, 8, 1, -38)
@@ -3547,12 +934,8 @@ TextBox.Active = true
 TextBox.ZIndex = 3
 TextBox.Parent = MainFrame
 applyThinBlackOutline(TextBox, 1)
+Instance.new("UICorner", TextBox).CornerRadius = UDim.new(0, 4)
 
-local BoxCorner = Instance.new("UICorner")
-BoxCorner.CornerRadius = UDim.new(0, 4)
-BoxCorner.Parent = TextBox
-
--- Send Button
 local SendButton = Instance.new("ImageButton")
 SendButton.Size = UDim2.new(0, 32, 0, 32)
 SendButton.Position = UDim2.new(1, -36, 1, -38)
@@ -3563,10 +946,7 @@ SendButton.ScaleType = Enum.ScaleType.Fit
 SendButton.Active = true
 SendButton.ZIndex = 3
 SendButton.Parent = MainFrame
-
-local SendCorner = Instance.new("UICorner")
-SendCorner.CornerRadius = UDim.new(0, 4)
-SendCorner.Parent = SendButton
+Instance.new("UICorner", SendButton).CornerRadius = UDim.new(0, 4)
 
 local function scrollToBottom()
     task.defer(function()
@@ -3600,18 +980,10 @@ local function addMessage(sender, text, thumbUrl, regionCode)
     AvatarIcon.Image = thumbUrl or "rbxassetid://6074251147"
     AvatarIcon.ZIndex = 3
     AvatarIcon.Parent = MessageContainer
-
-    local IconCorner = Instance.new("UICorner")
-    IconCorner.CornerRadius = UDim.new(1, 0)
-    IconCorner.Parent = AvatarIcon
+    Instance.new("UICorner", AvatarIcon).CornerRadius = UDim.new(1, 0)
 
     local flag = getFlagEmoji(regionCode or "SA")
-    local prefix = ""
-    if currentSettings.ShowRegion then
-        prefix = string.format("[%s] [%s]:", flag, sender)
-    else
-        prefix = string.format("[%s]:", sender)
-    end
+    local prefix = currentSettings.ShowRegion and string.format("[%s] [%s]:", flag, sender) or string.format("[%s]:", sender)
 
     local TextLabel = Instance.new("TextLabel")
     TextLabel.Size = UDim2.new(1, -28, 1, 0)
@@ -3628,7 +1000,7 @@ local function addMessage(sender, text, thumbUrl, regionCode)
     TextLabel.ZIndex = 3
     TextLabel.Parent = MessageContainer
     applyThinBlackOutline(TextLabel, 1)
-    
+
     scrollToBottom()
 end
 
@@ -3636,156 +1008,35 @@ local function fetchMessages()
     local success, rec = fetchLatestBinRecord()
     if success and rec then
         local messages = rec.messages or {}
-        local adminCmd = rec.adminCommand
-        
         for _, child in ipairs(ChatScroll:GetChildren()) do
             if child:IsA("Frame") then child:Destroy() end
         end
-        
         for _, msg in ipairs(messages) do
             addMessage(msg.user, msg.text, msg.thumb, msg.region)
         end
 
-        -- Private admin command listener (hidden from public chat messages)
-        if adminCmd and type(adminCmd) == "table" and adminCmd.id then
-            if isInitialLoad then
-                lastProcessedCommandId = adminCmd.id
-            elseif adminCmd.id ~= lastProcessedCommandId then
-                lastProcessedCommandId = adminCmd.id
-                if isAdmin(USERNAME) and isAdmin(adminCmd.sender) then
-                    if adminCmd.command == "Headless!" then
-                        task.spawn(function()
-                            triggerHeadlessForBothAdmins()
-                        end)
-                    elseif adminCmd.command == "AntiSit!" or adminCmd.command == "SitToggle!" then
-                        task.spawn(function()
-                            setAntiSitEnabled(not actionState.antiSitActive)
-                        end)
-                    elseif adminCmd.command == "DarkMode!" then
-                        task.spawn(function()
-                            applySuperMidnightDark()
-                        end)
-                    elseif adminCmd.command == "DarkModeOff!" then
-                        task.spawn(function()
-                            disableSuperMidnightDark()
-                        end)
-                    elseif adminCmd.command == "GoodQuality!" then
-                        task.spawn(function()
-                            applyGoodQualityGraphics()
-                        end)
-                    elseif adminCmd.command == "GoodQualityOff!" then
-                        task.spawn(function()
-                            disableGoodQualityGraphics()
-                        end)
-                    elseif adminCmd.command == "Cream!" then
-                        task.spawn(function()
-                            triggerCreamSequence()
-                        end)
-                    else
-                        if adminCmd.command ~= "Strip!"
-                            and adminCmd.command ~= "Oil!"
-                            and adminCmd.command ~= "Unstrip!"
-                            and adminCmd.command ~= "Stop!" then
-                            teleportNonSenderToInitiator(adminCmd.sender)
-                        end
-
-                        if adminCmd.command == "Hug!" then
-                            task.spawn(function()
-                                triggerPairedEmoteSequence(adminCmd.sender, HUG_EMOTES, nil, "hug")
-                            end)
-                        elseif adminCmd.command == "Bring!" then
-                            task.spawn(function()
-                                triggerBringSequence(adminCmd.sender)
-                            end)
-                        elseif adminCmd.command == "Kiss!" then
-                            task.spawn(function()
-                                triggerPairedEmoteSequence(adminCmd.sender, KISS_EMOTES, { id = KISS_SOUND_ID, mode = "loop" }, "kiss")
-                            end)
-                        elseif adminCmd.command == "KissHug!" then
-                            task.spawn(function()
-                                triggerPairedEmoteSequence(adminCmd.sender, KISS_HUG_EMOTES, { id = KISS_SOUND_ID, mode = "loop" }, "kisshug")
-                            end)
-                        elseif adminCmd.command == "Stomp!" then
-                            task.spawn(function()
-                                triggerPairedEmoteSequence(adminCmd.sender, STOMP_EMOTES, nil, "stomp")
-                            end)
-                        elseif adminCmd.command == "Slap!" then
-                            task.spawn(function()
-                                triggerPairedEmoteSequence(adminCmd.sender, SLAP_EMOTES, { id = SLAP_SOUND_ID, mode = "loop" }, "slap")
-                            end)
-                        elseif adminCmd.command == "RomanticDance!" then
-                            task.spawn(function()
-                                triggerPairedEmoteSequence(adminCmd.sender, ROMANTIC_DANCE_EMOTES, nil, "romanticdance")
-                            end)
-                        elseif adminCmd.command == "Yummy!" then
-                            task.spawn(function()
-                                triggerPairedEmoteSequence(adminCmd.sender, YUMMY_EMOTES, { id = YUMMY_SOUND_ID, mode = "every1_35s" }, "yummy")
-                            end)
-                        elseif adminCmd.command == "Lick!" then
-                            task.spawn(function()
-                                triggerPairedEmoteSequence(adminCmd.sender, LICK_EMOTES, { id = LICK_SOUND_ID, mode = "every1s" }, "lick")
-                            end)
-                        elseif adminCmd.command == "Suck!" then
-                            task.spawn(function()
-                                triggerPairedEmoteSequence(adminCmd.sender, SUCK_EMOTES, { id = SUCK_SOUND_ID, mode = "loop" }, "suck")
-                            end)
-                        elseif adminCmd.command == "Bounce!" then
-                            task.spawn(function()
-                                triggerPairedEmoteSequence(adminCmd.sender, BOUNCE_EMOTES, { id = BOUNCE_SOUND_ID, mode = "every1_2s" }, "bounce")
-                            end)
-                        elseif adminCmd.command == "Strip!" then
-                            task.spawn(function()
-                                triggerStripClothesSequence()
-                            end)
-                        elseif adminCmd.command == "Oil!" then
-                            task.spawn(function()
-                                applySmoothPlasticToBothBodiesAndMeshes()
-                            end)
-                        elseif adminCmd.command == "Unstrip!" then
-                            task.spawn(function()
-                                restoreClothesOnly()
-                            end)
-                        elseif adminCmd.command == "Stop!" then
-                            task.spawn(function()
-                                unfreezeAction(false)
-                            end)
-                        end
-                    end
-                end
-            end
-        end
-        
         if #messages > 0 then
             local latestMsg = messages[#messages]
             local latestMsgId = latestMsg.user .. "_" .. latestMsg.text .. "_" .. #messages
-            
             if isInitialLoad then
                 lastShownMessageId = latestMsgId
                 isInitialLoad = false
-            else
-                if latestMsgId ~= lastShownMessageId
-                    and not isHiddenCommandText(latestMsg.text) then
-                    lastShownMessageId = latestMsgId
-
-                    if latestMsg.user and string.lower(latestMsg.user) == "jojo027212" then
-                        local trimmed = string.gsub(latestMsg.text or "", "^%s*(.-)%s*$", "%1")
-                        if trimmed == "اه" or trimmed == "آه" then
-                            local jojoPlr = findPlayerCaseInsensitive("jojo027212")
-                            local jojoRoot = jojoPlr and jojoPlr.Character and jojoPlr.Character:FindFirstChild("HumanoidRootPart")
-                            playOneShotSound(JOJO_AH_SOUND_ID, jojoRoot)
-                        end
+            elseif latestMsgId ~= lastShownMessageId and not isHiddenCommandText(latestMsg.text) then
+                lastShownMessageId = latestMsgId
+                if latestMsg.user and string.lower(latestMsg.user) == "jojo027212" then
+                    local trimmed = string.gsub(latestMsg.text or "", "^%s*(.-)%s*$", "%1")
+                    if trimmed == "اه" or trimmed == "آه" then
+                        local jojoPlr = findPlayerCaseInsensitive("jojo027212")
+                        local jojoRoot = jojoPlr and jojoPlr.Character and jojoPlr.Character:FindFirstChild("HumanoidRootPart")
+                        playOneShotSound(JOJO_AH_SOUND_ID, jojoRoot)
                     end
-                    
-                    -- Increment unread badge if chat window is toggled off
-                    if not MainFrame.Visible and latestMsg.user ~= USERNAME then
-                        unreadCount = unreadCount + 1
-                        UnreadBadge.Text = tostring(unreadCount)
-                        UnreadBadge.Visible = true
-                    end
-                    
-                    -- Show overhead chat bubble only after message is confirmed in JSON
-                    showPlayerChatBubble(latestMsg.user, latestMsg.text)
                 end
+                if not MainFrame.Visible and latestMsg.user ~= USERNAME then
+                    unreadCount = unreadCount + 1
+                    UnreadBadge.Text = tostring(unreadCount)
+                    UnreadBadge.Visible = true
+                end
+                showPlayerChatBubble(latestMsg.user, latestMsg.text)
             end
         else
             isInitialLoad = false
@@ -3793,7 +1044,6 @@ local function fetchMessages()
     end
 end
 
--- Toggle Button Click Event (Clears unread counter + syncs immediately when opened)
 ToggleButton.MouseButton1Click:Connect(function()
     MainFrame.Visible = not MainFrame.Visible
     if MainFrame.Visible then
@@ -3801,72 +1051,50 @@ ToggleButton.MouseButton1Click:Connect(function()
         UnreadBadge.Text = "0"
         UnreadBadge.Visible = false
         if not isProcessingQueue and #writeQueue == 0 then
-            task.spawn(function()
-                pcall(fetchMessages)
-            end)
+            task.spawn(function() pcall(fetchMessages) end)
         end
     end
 end)
 
--- Only show chat log entry and bubble after JSON write + fetch confirms it exists in JSON
 local function sendMessage(text)
     if text == "" then return end
 
     local lowerText = string.lower(text)
     if lowerText == "!headless" or text == "هدلس" then
-        if isAdmin(USERNAME) then
-            dispatchPrivateCommandSafely("Headless!")
-        end
+        if isAdmin(USERNAME) then sendPrivateCommand("Headless!") end
         return
     elseif lowerText == "!antisit" or text == "بدون جلوس" then
-        if isAdmin(USERNAME) then
-            dispatchPrivateCommandSafely("AntiSit!")
-        end
+        if isAdmin(USERNAME) then sendPrivateCommand("AntiSit!") end
         return
     elseif text == "ظلام زياده" then
         applySuperMidnightDark()
-        if isAdmin(USERNAME) then
-            dispatchPrivateCommandSafely("DarkMode!")
-        end
+        if isAdmin(USERNAME) then sendPrivateCommand("DarkMode!") end
         return
     elseif text == "إلغاء الظلام" or lowerText == "!nodark" or lowerText == "!undark" or lowerText == "!darkoff" then
         disableSuperMidnightDark()
-        if isAdmin(USERNAME) then
-            dispatchPrivateCommandSafely("DarkModeOff!")
-        end
+        if isAdmin(USERNAME) then sendPrivateCommand("DarkModeOff!") end
         return
     elseif text == "جوده حلوه" then
         applyGoodQualityGraphics()
-        if isAdmin(USERNAME) then
-            dispatchPrivateCommandSafely("GoodQuality!")
-        end
+        if isAdmin(USERNAME) then sendPrivateCommand("GoodQuality!") end
         return
     elseif text == "إلغاء الجودة" or lowerText == "!noquality" or lowerText == "!unquality" or lowerText == "!qualityoff" then
         disableGoodQualityGraphics()
-        if isAdmin(USERNAME) then
-            dispatchPrivateCommandSafely("GoodQualityOff!")
-        end
+        if isAdmin(USERNAME) then sendPrivateCommand("GoodQualityOff!") end
         return
     end
 
     enqueueBinMutation(function(record)
         local messages = {}
-        for i, m in ipairs(record.messages or {}) do
-            messages[i] = m
-        end
+        for i, m in ipairs(record.messages or {}) do messages[i] = m end
         table.insert(messages, {
             user = USERNAME,
             text = text,
             thumb = MY_THUMBNAIL,
             region = playerRegionCode
         })
-        while #messages > 50 do
-            table.remove(messages, 1)
-        end
-        return {
-            messages = messages,
-            adminCommand = record.adminCommand
-        }
+        while #messages > 50 do table.remove(messages, 1) end
+        return { messages = messages, adminCommand = record.adminCommand }
     end, function()
         pcall(fetchMessages)
     end)
@@ -3880,156 +1108,18 @@ local function triggerSend()
     end
 end
 
--- Click "سحب" inside 👤 Commands menu (Bring!)
-BringCommandBtn.MouseButton1Click:Connect(function()
-    if not isAdmin(USERNAME) then return end
-    CommandsFrame.Visible = false
-    dispatchPrivateCommandSafely("Bring!")
-end)
-
--- Click "حضن" inside 👤 Commands menu (Hug!)
-HugCommandBtn.MouseButton1Click:Connect(function()
-    if not isAdmin(USERNAME) then return end
-    CommandsFrame.Visible = false
-    dispatchPrivateCommandSafely("Hug!")
-end)
-
--- Click "شفشفه" inside 👤 Commands menu (Kiss!)
-KissCommandBtn.MouseButton1Click:Connect(function()
-    if not isAdmin(USERNAME) then return end
-    CommandsFrame.Visible = false
-    dispatchPrivateCommandSafely("Kiss!")
-end)
-
--- Click "دعس" inside 👤 Commands menu (Stomp!)
-StompCommandBtn.MouseButton1Click:Connect(function()
-    if not isAdmin(USERNAME) then return end
-    CommandsFrame.Visible = false
-    dispatchPrivateCommandSafely("Stomp!")
-end)
-
--- Click "شفشفه بالحضن" inside 👤 Commands menu (KissHug!)
-KissHugCommandBtn.MouseButton1Click:Connect(function()
-    if not isAdmin(USERNAME) then return end
-    CommandsFrame.Visible = false
-    dispatchPrivateCommandSafely("KissHug!")
-end)
-
--- Click "تصفيق" inside 👤 Commands menu (Slap!)
-SlapCommandBtn.MouseButton1Click:Connect(function()
-    if not isAdmin(USERNAME) then return end
-    CommandsFrame.Visible = false
-    dispatchPrivateCommandSafely("Slap!")
-end)
-
--- Click "رقصه رومانسية" inside 👤 Commands menu (RomanticDance!)
-RomanticDanceCommandBtn.MouseButton1Click:Connect(function()
-    if not isAdmin(USERNAME) then return end
-    CommandsFrame.Visible = false
-    dispatchPrivateCommandSafely("RomanticDance!")
-end)
-
--- Click top "Anti Sit / Enable Sit" button inside 💓 menu (SitToggle!)
-SitToggleCommandBtn.MouseButton1Click:Connect(function()
-    if not isAdmin(USERNAME) then return end
-    HeartCommandsFrame.Visible = false
-    dispatchPrivateCommandSafely("SitToggle!")
-end)
-
--- Click "ظلام زياده / إلغاء الظلام" under Anti Sit inside 💓 menu (DarkMode! / DarkModeOff!)
-DarkCommandBtn.MouseButton1Click:Connect(function()
-    if not isAdmin(USERNAME) then return end
-    HeartCommandsFrame.Visible = false
-    if actionState.darkModeActive then
-        disableSuperMidnightDark()
-        dispatchPrivateCommandSafely("DarkModeOff!")
-    else
-        applySuperMidnightDark()
-        dispatchPrivateCommandSafely("DarkMode!")
-    end
-end)
-
--- Click "جوده حلوه / إلغاء الجودة" under Anti Sit inside 💓 menu (GoodQuality! / GoodQualityOff!)
-QualityCommandBtn.MouseButton1Click:Connect(function()
-    if not isAdmin(USERNAME) then return end
-    HeartCommandsFrame.Visible = false
-    if actionState.goodQualityActive then
-        disableGoodQualityGraphics()
-        dispatchPrivateCommandSafely("GoodQualityOff!")
-    else
-        applyGoodQualityGraphics()
-        dispatchPrivateCommandSafely("GoodQuality!")
-    end
-end)
-
--- Click "تفصيخ" inside 💓 menu (Strip!)
-StripCommandBtn.MouseButton1Click:Connect(function()
-    if not isAdmin(USERNAME) then return end
-    HeartCommandsFrame.Visible = false
-    dispatchPrivateCommandSafely("Strip!")
-end)
-
--- Click "زيت" inside 💓 menu (Oil! - works with clothes on or off)
-OilCommandBtn.MouseButton1Click:Connect(function()
-    if not isAdmin(USERNAME) then return end
-    HeartCommandsFrame.Visible = false
-    dispatchPrivateCommandSafely("Oil!")
-end)
-
--- Click "لحس" inside 💓 menu (Lick!)
-LickCommandBtn.MouseButton1Click:Connect(function()
-    if not isAdmin(USERNAME) then return end
-    HeartCommandsFrame.Visible = false
-    dispatchPrivateCommandSafely("Lick!")
-end)
-
--- Click "يميمي" inside 💓 menu (Yummy!)
-YummyCommandBtn.MouseButton1Click:Connect(function()
-    if not isAdmin(USERNAME) then return end
-    HeartCommandsFrame.Visible = false
-    dispatchPrivateCommandSafely("Yummy!")
-end)
-
--- Click "كريمه" inside 💓 menu (Cream!)
-CreamCommandBtn.MouseButton1Click:Connect(function()
-    if not isAdmin(USERNAME) then return end
-    HeartCommandsFrame.Visible = false
-    dispatchPrivateCommandSafely("Cream!")
-end)
-
--- Click "مص" inside 💓 menu (Suck!)
-SuckCommandBtn.MouseButton1Click:Connect(function()
-    if not isAdmin(USERNAME) then return end
-    HeartCommandsFrame.Visible = false
-    dispatchPrivateCommandSafely("Suck!")
-end)
-
--- Click "نقز" inside 💓 menu (Bounce!)
-BounceCommandBtn.MouseButton1Click:Connect(function()
-    if not isAdmin(USERNAME) then return end
-    HeartCommandsFrame.Visible = false
-    dispatchPrivateCommandSafely("Bounce!")
-end)
-
 SendButton.MouseButton1Click:Connect(triggerSend)
-
 TextBox.FocusLost:Connect(function(enterPressed)
-    if enterPressed then
-        triggerSend()
-    end
+    if enterPressed then triggerSend() end
 end)
 
--- FPS Bypass Loop
 task.spawn(function()
     while true do
-        pcall(function()
-            setfflag("TaskSchedulerTargetFps", "69420")
-        end)
+        pcall(function() setfflag("TaskSchedulerTargetFps", "69420") end)
         task.wait(10)
     end
 end)
 
--- Request-conserving polling loop (pauses when chat is closed unless user is admin)
 task.spawn(function()
     fetchMessages()
     while true do
@@ -4041,4 +1131,4 @@ task.spawn(function()
     end
 end)
 
-print("✅ Delta Chat Loaded Successfully!")
+print("✅ Delta Chat GUI Loaded (Commands Handled Separately)")
