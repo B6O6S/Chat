@@ -6,6 +6,7 @@ local CoreGui = game:GetService("CoreGui")
 local SoundService = game:GetService("SoundService")
 local ContentProvider = game:GetService("ContentProvider")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
 
@@ -150,6 +151,27 @@ local POOF_DURATION = 0.5
 local CREAM_PUDDLE_LIFETIME = 30
 local CREAM_PUDDLE_TRANSPARENCY = 0.3
 local OIL_REFLECTANCE = 0.15
+
+--// DELTA FIRST PERSON BODY VIEW SETTINGS
+local POV_CAMERA_OFFSET = Vector3.new(0, 0.95, 0)
+local POV_SENSITIVITY = 0.003
+local POV_TOUCH_SENSITIVITY = 0.004
+local POV_CAMERA_FOV = 90
+local POV_BODY_TRANSPARENCY = 0
+local POV_ACCESSORY_TRANSPARENCY = 1
+local POV_RENDER_NAME = "DeltaFirstPersonCamera"
+
+local povState = {
+    enabled = false,
+    yaw = 0,
+    pitch = 0,
+    activeTouch = nil,
+    lastTouchPosition = nil,
+    savedFov = nil,
+    savedCameraType = nil,
+    savedMouseBehavior = nil,
+    savedModifiers = {}
+}
 
 local B6_ASSEMBLY_CONFIG = {
     TargetName = "b6o6s",
@@ -781,11 +803,203 @@ task.spawn(function()
 end)
 
 local StopScreenGui = Instance.new("ScreenGui"); StopScreenGui.Name = "DeltaHugStopGui"; StopScreenGui.ResetOnSpawn = false; StopScreenGui.DisplayOrder = 2147483647; StopScreenGui.Parent = CoreGui
-local StopButton = Instance.new("TextButton"); StopButton.Size = UDim2.new(0, 110, 0, 38); StopButton.Position = UDim2.new(0.5, -116, 0.88, 0); StopButton.BackgroundColor3 = Color3.fromRGB(210, 35, 35); StopButton.TextColor3 = Color3.fromRGB(255, 255, 255); StopButton.TextSize = 16; StopButton.Font = Enum.Font.SourceSansBold; StopButton.Text = "STOP"; StopButton.BorderSizePixel = 0; StopButton.Visible = false; StopButton.ZIndex = 50; StopButton.Parent = StopScreenGui
+local StopButton = Instance.new("TextButton"); StopButton.Size = UDim2.new(0, 100, 0, 38); StopButton.Position = UDim2.new(0.5, -158, 0.88, 0); StopButton.BackgroundColor3 = Color3.fromRGB(210, 35, 35); StopButton.TextColor3 = Color3.fromRGB(255, 255, 255); StopButton.TextSize = 16; StopButton.Font = Enum.Font.SourceSansBold; StopButton.Text = "STOP"; StopButton.BorderSizePixel = 0; StopButton.Visible = false; StopButton.ZIndex = 50; StopButton.Parent = StopScreenGui
 Instance.new("UICorner", StopButton).CornerRadius = UDim.new(0, 8)
 
-local WearButton = Instance.new("TextButton"); WearButton.Size = UDim2.new(0, 110, 0, 38); WearButton.Position = UDim2.new(0.5, 6, 0.88, 0); WearButton.BackgroundColor3 = Color3.fromRGB(45, 155, 85); WearButton.TextColor3 = Color3.fromRGB(255, 255, 255); WearButton.TextSize = 16; WearButton.Font = Enum.Font.SourceSansBold; WearButton.Text = "Wear"; WearButton.BorderSizePixel = 0; WearButton.Visible = false; WearButton.ZIndex = 50; WearButton.Parent = StopScreenGui
+local WearButton = Instance.new("TextButton"); WearButton.Size = UDim2.new(0, 100, 0, 38); WearButton.Position = UDim2.new(0.5, -50, 0.88, 0); WearButton.BackgroundColor3 = Color3.fromRGB(45, 155, 85); WearButton.TextColor3 = Color3.fromRGB(255, 255, 255); WearButton.TextSize = 16; WearButton.Font = Enum.Font.SourceSansBold; WearButton.Text = "Wear"; WearButton.BorderSizePixel = 0; WearButton.Visible = false; WearButton.ZIndex = 50; WearButton.Parent = StopScreenGui
 Instance.new("UICorner", WearButton).CornerRadius = UDim.new(0, 8)
+
+local POVButton = Instance.new("TextButton"); POVButton.Size = UDim2.new(0, 100, 0, 38); POVButton.Position = UDim2.new(0.5, 58, 0.88, 0); POVButton.BackgroundColor3 = Color3.fromRGB(70, 110, 210); POVButton.TextColor3 = Color3.fromRGB(255, 255, 255); POVButton.TextSize = 16; POVButton.Font = Enum.Font.SourceSansBold; POVButton.Text = "POV"; POVButton.BorderSizePixel = 0; POVButton.Visible = false; POVButton.ZIndex = 50; POVButton.Parent = StopScreenGui
+Instance.new("UICorner", POVButton).CornerRadius = UDim.new(0, 8)
+
+local function updatePOVButtonAppearance()
+    if povState.enabled then
+        POVButton.BackgroundColor3 = Color3.fromRGB(245, 145, 35)
+        POVButton.Text = "POV: ON"
+    else
+        POVButton.BackgroundColor3 = Color3.fromRGB(70, 110, 210)
+        POVButton.Text = "POV"
+    end
+end
+
+local function syncActionButtonsVisibility()
+    local showWithStopWear = StopButton.Visible or WearButton.Visible
+    POVButton.Visible = showWithStopWear
+    updatePOVButtonAppearance()
+end
+
+local function applyPOVTransparency(character)
+    if not character then return end
+    for _, object in ipairs(character:GetDescendants()) do
+        if object:IsA("BasePart") then
+            if povState.savedModifiers[object] == nil then
+                povState.savedModifiers[object] = {
+                    LocalTransparencyModifier = object.LocalTransparencyModifier,
+                    CastShadow = object.CastShadow
+                }
+            end
+            if object.Name == "Head" then
+                object.LocalTransparencyModifier = 0
+                object.CastShadow = true
+            elseif object.Parent and object.Parent:IsA("Accessory") then
+                object.LocalTransparencyModifier = POV_ACCESSORY_TRANSPARENCY
+                object.CastShadow = true
+            else
+                object.LocalTransparencyModifier = POV_BODY_TRANSPARENCY
+            end
+        elseif object:IsA("Decal") and object.Parent and object.Parent.Name == "Head" then
+            if povState.savedModifiers[object] == nil then
+                povState.savedModifiers[object] = { Transparency = object.Transparency }
+            end
+            object.Transparency = 1
+        end
+    end
+end
+
+local function restorePOVTransparency()
+    for obj, saved in pairs(povState.savedModifiers) do
+        if obj and obj.Parent then
+            pcall(function()
+                if obj:IsA("BasePart") then
+                    if saved.LocalTransparencyModifier ~= nil then
+                        obj.LocalTransparencyModifier = saved.LocalTransparencyModifier
+                    end
+                    if saved.CastShadow ~= nil then
+                        obj.CastShadow = saved.CastShadow
+                    end
+                elseif obj:IsA("Decal") and saved.Transparency ~= nil then
+                    obj.Transparency = saved.Transparency
+                end
+            end)
+        end
+    end
+    povState.savedModifiers = {}
+end
+
+local function updatePOVRotation(delta)
+    povState.yaw = povState.yaw - delta.X * POV_SENSITIVITY
+    povState.pitch = math.clamp(
+        povState.pitch - delta.Y * POV_SENSITIVITY,
+        -math.rad(85),
+        math.rad(85)
+    )
+end
+
+local function updatePOVCamera()
+    if not povState.enabled then return end
+    local character = LocalPlayer.Character
+    local head = character and character:FindFirstChild("Head")
+    local cam = Workspace.CurrentCamera
+    if not head or not head.Parent or not cam then return end
+
+    applyPOVTransparency(character)
+    cam.FieldOfView = POV_CAMERA_FOV
+
+    local rotation =
+        CFrame.Angles(0, povState.yaw, 0) *
+        CFrame.Angles(povState.pitch, 0, 0)
+
+    cam.CFrame =
+        CFrame.new(head.Position) *
+        rotation *
+        CFrame.new(POV_CAMERA_OFFSET)
+end
+
+local function setPOVEnabled(enabled)
+    if enabled then
+        if povState.enabled then
+            updatePOVButtonAppearance()
+            return
+        end
+        local character = LocalPlayer.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+        local cam = Workspace.CurrentCamera
+        if not character or not humanoid or not rootPart or not cam then return end
+
+        povState.enabled = true
+        povState.activeTouch = nil
+        povState.lastTouchPosition = nil
+        povState.savedFov = cam.FieldOfView
+        povState.savedCameraType = cam.CameraType
+        povState.savedMouseBehavior = UserInputService.MouseBehavior
+        povState.yaw = math.rad(rootPart.Orientation.Y)
+        povState.pitch = 0
+
+        humanoid.AutoRotate = true
+        cam.CameraType = Enum.CameraType.Scriptable
+        cam.FieldOfView = POV_CAMERA_FOV
+        UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+
+        applyPOVTransparency(character)
+        pcall(function() RunService:UnbindFromRenderStep(POV_RENDER_NAME) end)
+        RunService:BindToRenderStep(
+            POV_RENDER_NAME,
+            Enum.RenderPriority.Camera.Value + 1,
+            updatePOVCamera
+        )
+        updatePOVButtonAppearance()
+    else
+        povState.enabled = false
+        povState.activeTouch = nil
+        povState.lastTouchPosition = nil
+        pcall(function() RunService:UnbindFromRenderStep(POV_RENDER_NAME) end)
+        restorePOVTransparency()
+
+        local cam = Workspace.CurrentCamera
+        if cam then
+            cam.CameraType = povState.savedCameraType or Enum.CameraType.Custom
+            if povState.savedFov then
+                cam.FieldOfView = povState.savedFov
+            end
+        end
+        if povState.savedMouseBehavior then
+            pcall(function() UserInputService.MouseBehavior = povState.savedMouseBehavior end)
+        end
+        povState.savedFov = nil
+        povState.savedCameraType = nil
+        povState.savedMouseBehavior = nil
+        updatePOVButtonAppearance()
+    end
+end
+
+UserInputService.InputChanged:Connect(function(input)
+    if not povState.enabled then return end
+    if input.UserInputType == Enum.UserInputType.MouseMovement then
+        if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
+            updatePOVRotation(input.Delta)
+        end
+    elseif input.UserInputType == Enum.UserInputType.Touch then
+        if input == povState.activeTouch and povState.lastTouchPosition then
+            local delta = input.Position - povState.lastTouchPosition
+            updatePOVRotation(delta * (POV_TOUCH_SENSITIVITY / POV_SENSITIVITY))
+            povState.lastTouchPosition = input.Position
+        end
+    end
+end)
+
+UserInputService.InputBegan:Connect(function(input)
+    if not povState.enabled then return end
+    if input.UserInputType == Enum.UserInputType.Touch then
+        if povState.activeTouch == nil then
+            povState.activeTouch = input
+            povState.lastTouchPosition = input.Position
+        end
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch then
+        if input == povState.activeTouch then
+            povState.activeTouch = nil
+            povState.lastTouchPosition = nil
+        end
+    end
+end)
+
+POVButton.MouseButton1Click:Connect(function()
+    setPOVEnabled(not povState.enabled)
+end)
 
 local function destroyFloatPlatform()
     if actionState.floatPlatform then pcall(function() actionState.floatPlatform:Destroy() end) actionState.floatPlatform = nil end
@@ -987,6 +1201,7 @@ local function setClothesHiddenForPlayers(enabled, includeAssemblies, skipJojo, 
         end
         actionState.hiddenClothes = {}
         WearButton.Visible = false
+        syncActionButtonsVisibility()
     end
 end
 
@@ -1002,6 +1217,7 @@ local function ensureHeartNakedAndMeshes()
         setClothesHiddenForPlayers(true, true, false, false)
     end
     WearButton.Visible = true
+    syncActionButtonsVisibility()
 end
 
 local function ensureCreamFolder()
@@ -1316,6 +1532,7 @@ end
 local function restoreClothesOnly()
     setClothesHiddenForPlayers(false, false, false, false)
     WearButton.Visible = false
+    syncActionButtonsVisibility()
 end
 
 local function unfreezeAction(autoWearClothes)
@@ -1323,6 +1540,7 @@ local function unfreezeAction(autoWearClothes)
     actionState.active = false
     stopKissHeartParticles(); clearPoofFolders(); stopEmoteLoop(); stopActionSound()
     StopButton.Visible = false
+    syncActionButtonsVisibility()
     local character = LocalPlayer.Character
     stopCurrentEmoteTracks(character and character:FindFirstChildOfClass("Humanoid"))
     setPassThroughNoPush(false, false, false)
@@ -1351,6 +1569,7 @@ local function triggerStripClothesSequence()
         if plr and plr.Character then spawnOnce(plr.Character) end
     end
     WearButton.Visible = true
+    syncActionButtonsVisibility()
 end
 
 local function triggerSelfStripSequence(initiatorName)
@@ -1399,6 +1618,7 @@ local function triggerSelfStripSequence(initiatorName)
         task.spawn(function() createPoofForCharacter(targetChar, mySeq) end)
     end
     WearButton.Visible = true
+    syncActionButtonsVisibility()
 end
 
 local function prepareCleanActionState(humanoid, root, preserveAssemblies, preserveExistingPlatform)
@@ -1450,6 +1670,7 @@ local function triggerPairedEmoteSequence(initiatorName, emoteMap, soundConfig, 
     if isHeartEmote then
         setClothesHiddenForPlayers(true, true, skipJojo, skipB6Clothes)
         WearButton.Visible = true
+        syncActionButtonsVisibility()
         if b6SoloStripped and customMode == "suck" then
             local b6Char = resolveCharacterByName("b6o6s")
             local existingB6Folder = Workspace:FindFirstChild(B6_ASSEMBLY_CONFIG.FolderName .. "_B6O6S")
@@ -1650,6 +1871,7 @@ local function triggerPairedEmoteSequence(initiatorName, emoteMap, soundConfig, 
     end
 
     StopButton.Visible = true
+    syncActionButtonsVisibility()
 end
 
 -- Separate Commands GUI (requires _G.DeltaChatBridge.MainFrame from Chat script)
@@ -1990,20 +2212,21 @@ BounceCommandBtn.MouseButton1Click:Connect(function()
 end)
 
 LocalPlayer.CharacterAdded:Connect(function(newChar)
+    setPOVEnabled(false)
     actionState.sequenceId = actionState.sequenceId + 1
     actionState.stripActive = false; actionState.strippedPlayers = {}; actionState.oilActive = false; actionState.savedMaterials = {}; actionState.headlessActive = false
     stopKissHeartParticles(); clearPoofFolders(); stopEmoteLoop(); stopActionSound()
     actionState.hiddenClothes = {}; actionState.active = false
-    setPassThroughNoPush(false, false, false); StopButton.Visible = false
+    setPassThroughNoPush(false, false, false); StopButton.Visible = false; WearButton.Visible = false; syncActionButtonsVisibility()
     local keepAssemblies = actionState.assembliesActive and JOJO_BALL_CONFIG.ReattachOnRespawn
-    if not keepAssemblies then destroySpawnedAssemblies(); WearButton.Visible = false end
+    if not keepAssemblies then destroySpawnedAssemblies(); WearButton.Visible = false; syncActionButtonsVisibility() end
     task.defer(function()
         local hum = newChar and newChar:FindFirstChildOfClass("Humanoid")
         if hum then syncBaselineFromHumanoid(hum); if actionState.antiSitActive then bindHumanoidAntiSit(newChar) end end
         if keepAssemblies then
             newChar:WaitForChild("HumanoidRootPart", 5); task.wait(0.2)
             if actionState.assembliesActive and LocalPlayer.Character == newChar then
-                activateTorsoAssembliesForCharacters(false); WearButton.Visible = true
+                activateTorsoAssembliesForCharacters(false); WearButton.Visible = true; syncActionButtonsVisibility()
             end
         end
     end)
