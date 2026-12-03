@@ -464,7 +464,7 @@ end
 local function setPartSmoothPlastic(part)
     if not part or not part:IsA("BasePart") or part.Name == "HumanoidRootPart" then return end
     if actionState.savedMaterials[part] == nil then
-        actionState.savedMaterials[part] = { Material = part.Material }
+        actionState.savedMaterials[part] = part.Material
     end
     pcall(function() part.Material = Enum.Material.SmoothPlastic end)
 end
@@ -1687,7 +1687,7 @@ local function triggerPairedEmoteSequence(initiatorName, emoteMap, soundConfig, 
     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
     local root = character and character:FindFirstChild("HumanoidRootPart")
     if not character or not humanoid or not root then return end
-    local isHeartEmote = (customMode == "lick" or customMode == "yummy" or customMode == "suck" or customMode == "bounce")
+    local isHeartEmote = (customMode == "lick" or customMode == "yummy" or customMode == "suck" or customMode == "bounce" or customMode == "doggy")
     local b6SoloStripped = isB6OnlyStripped() or (customMode == "suck" and actionState.strippedPlayers["b6o6s"] == true and actionState.strippedPlayers["jojo027212"] ~= true)
     local skipJojo = b6SoloStripped and (customMode == "suck")
     local skipB6Clothes = b6SoloStripped and (customMode == "suck")
@@ -1906,7 +1906,7 @@ local function triggerPairedEmoteSequence(initiatorName, emoteMap, soundConfig, 
 
     local isKissSequence = (customMode == "kiss" or customMode == "kisshug" or customMode == "insidahkiss")
     if soundConfig and soundConfig.id then
-        if soundConfig.mode == "every0_5s" then startIntervalSound(soundConfig.id, root, 0.5, mySeq)
+        if soundConfig.mode == "every0_8s" then startIntervalSound(soundConfig.id, root, 0.8, mySeq)
         elseif soundConfig.mode == "every1_2s" then startIntervalSound(soundConfig.id, root, 1.2, mySeq)
         elseif soundConfig.mode == "every1_35s" then startIntervalSound(soundConfig.id, root, 1.35, mySeq)
         elseif soundConfig.mode == "every1_5s" then startIntervalSound(soundConfig.id, root, 1.5, mySeq)
@@ -1945,7 +1945,7 @@ CommandsFrame.BackgroundTransparency = MENU_TRANSPARENCY
 CommandsFrame.BorderSizePixel = 0
 CommandsFrame.Active = true
 CommandsFrame.Visible = false
-CommandsFrame.CanvasSize = UDim2.new(0, 0, 0, 342)
+CommandsFrame.CanvasSize = UDim2.new(0, 0, 0, 308)
 CommandsFrame.ScrollBarThickness = 2
 CommandsFrame.ZIndex = 25
 CommandsFrame.Parent = CmdScreenGui
@@ -1966,7 +1966,7 @@ HeartCommandsFrame.BackgroundTransparency = MENU_TRANSPARENCY
 HeartCommandsFrame.BorderSizePixel = 0
 HeartCommandsFrame.Active = true
 HeartCommandsFrame.Visible = false
-HeartCommandsFrame.CanvasSize = UDim2.new(0, 0, 0, 410)
+HeartCommandsFrame.CanvasSize = UDim2.new(0, 0, 0, 444)
 HeartCommandsFrame.ScrollBarThickness = 2
 HeartCommandsFrame.ZIndex = 25
 HeartCommandsFrame.Parent = CmdScreenGui
@@ -1999,7 +1999,6 @@ local KissHugCommandBtn = createCommandButton(CommandsFrame, "شفشفه بال�
 local SlapCommandBtn = createCommandButton(CommandsFrame, "تصفيق", 198)
 local RomanticDanceCommandBtn = createCommandButton(CommandsFrame, "رقصه رومانسية", 232)
 local InsidahKissCommandBtn = createCommandButton(CommandsFrame, "انسداح شفشفه", 266)
-local DoggyCommandBtn = createCommandButton(CommandsFrame, "دوقي", 300)
 
 SitToggleCommandBtn = createCommandButton(HeartCommandsFrame, "Anti Sit", 28)
 updateSitToggleLabel = function()
@@ -2023,6 +2022,7 @@ local YummyCommandBtn = createCommandButton(HeartCommandsFrame, "يميمي", 26
 local CreamCommandBtn = createCommandButton(HeartCommandsFrame, "كريمه", 300)
 local SuckCommandBtn = createCommandButton(HeartCommandsFrame, "مص", 334)
 local BounceCommandBtn = createCommandButton(HeartCommandsFrame, "نقز", 368)
+local DoggyCommandBtn = createCommandButton(HeartCommandsFrame, "دوقي", 402)
 
 -- JSONBin Commander Writer & Listener
 local cachedCmdRecord = { messages = {}, adminCommand = nil }
@@ -2106,7 +2106,6 @@ local function executeAdminCommand(cmdObj)
         elseif c == "Kiss!" then task.spawn(function() triggerPairedEmoteSequence(cmdObj.sender, KISS_EMOTES, { id = KISS_SOUND_ID, mode = "loop" }, "kiss") end)
         elseif c == "KissHug!" then task.spawn(function() triggerPairedEmoteSequence(cmdObj.sender, KISS_HUG_EMOTES, { id = KISS_SOUND_ID, mode = "loop" }, "kisshug") end)
         elseif c == "InsidahKiss!" then task.spawn(function() triggerPairedEmoteSequence(cmdObj.sender, INSIDAH_KISS_EMOTES, { id = KISS_SOUND_ID, mode = "loop" }, "insidahkiss") end)
-        elseif c == "Doggy!" then task.spawn(function() triggerPairedEmoteSequence(cmdObj.sender, DOGGY_EMOTES, { id = YUMMY_SOUND_ID, mode = "every0_5s" }, "doggy") end)
         elseif c == "Stomp!" then task.spawn(function() triggerPairedEmoteSequence(cmdObj.sender, STOMP_EMOTES, nil, "stomp") end)
         elseif c == "Slap!" then task.spawn(function() triggerPairedEmoteSequence(cmdObj.sender, SLAP_EMOTES, { id = SLAP_SOUND_ID, mode = "loop" }, "slap") end)
         elseif c == "RomanticDance!" then task.spawn(function() triggerPairedEmoteSequence(cmdObj.sender, ROMANTIC_DANCE_EMOTES, nil, "romanticdance") end)
@@ -2114,6 +2113,7 @@ local function executeAdminCommand(cmdObj)
         elseif c == "Lick!" and canRunHeartCommand("Lick!") then task.spawn(function() triggerPairedEmoteSequence(cmdObj.sender, LICK_EMOTES, { id = LICK_SOUND_ID, mode = "every1s" }, "lick") end)
         elseif c == "Suck!" and canRunHeartCommand("Suck!") then task.spawn(function() triggerPairedEmoteSequence(cmdObj.sender, SUCK_EMOTES, { id = SUCK_SOUND_ID, mode = "loop" }, "suck") end)
         elseif c == "Bounce!" and canRunHeartCommand("Bounce!") then task.spawn(function() triggerPairedEmoteSequence(cmdObj.sender, BOUNCE_EMOTES, { id = BOUNCE_SOUND_ID, mode = "every1_2s" }, "bounce") end)
+        elseif c == "Doggy!" and canRunHeartCommand("Doggy!") then task.spawn(function() triggerPairedEmoteSequence(cmdObj.sender, DOGGY_EMOTES, { id = YUMMY_SOUND_ID, mode = "every0_8s" }, "doggy") end)
         elseif c == "Strip!" then task.spawn(triggerStripClothesSequence)
         elseif c == "StripSelf!" then task.spawn(function() triggerSelfStripSequence(cmdObj.sender) end)
         elseif c == "Oil!" then task.spawn(applySmoothPlasticToBothBodiesAndMeshes)
@@ -2216,7 +2216,6 @@ KissHugCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive
 SlapCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; CommandsFrame.Visible = false; pushPrivateCommand("Slap!") end)
 RomanticDanceCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; CommandsFrame.Visible = false; pushPrivateCommand("RomanticDance!") end)
 InsidahKissCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; CommandsFrame.Visible = false; pushPrivateCommand("InsidahKiss!") end)
-DoggyCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; CommandsFrame.Visible = false; pushPrivateCommand("Doggy!") end)
 
 SitToggleCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; HeartCommandsFrame.Visible = false; pushPrivateCommand("SitToggle!") end)
 DarkCommandBtn.MouseButton1Click:Connect(function()
@@ -2258,6 +2257,11 @@ BounceCommandBtn.MouseButton1Click:Connect(function()
     if not isChatScriptActive() then return end
     HeartCommandsFrame.Visible = false
     if canRunHeartCommand("Bounce!") then pushPrivateCommand("Bounce!") end
+end)
+DoggyCommandBtn.MouseButton1Click:Connect(function()
+    if not isChatScriptActive() then return end
+    HeartCommandsFrame.Visible = false
+    if canRunHeartCommand("Doggy!") then pushPrivateCommand("Doggy!") end
 end)
 
 LocalPlayer.CharacterAdded:Connect(function(newChar)
