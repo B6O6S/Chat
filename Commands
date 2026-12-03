@@ -1,4 +1,4 @@
--- Delta Separated Commands GUI & Commander (Requires Chat Bridge)
+-- Delta Separated Commands GUI & Commander
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
@@ -9,9 +9,14 @@ local RunService = game:GetService("RunService")
 local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
 
+-- Same JSONBin Configuration as Chat Script
+local BIN_ID = "6b0ea14b9ae09061bb8e8af6"
+local API_KEY = "$2a$10$hIouh3oqv3K1oD.j5XDZgu9DnrOmiueDP9FuUji2BmjetJKSK1OSm"
 local USERNAME = LocalPlayer.Name
 
+local POLL_INTERVAL_COMMANDER = 1.5
 local ANTI_SIT_SYNC_INTERVAL = 0.65
+local MENU_TRANSPARENCY = 0.65
 
 local ADMINS = {
     ["b6o6s"] = true,
@@ -46,16 +51,14 @@ local function isAdmin(name)
     return ADMINS[string.lower(name)] == true
 end
 
-local function hasActiveChatBridge()
+local function isChatScriptActive()
     local bridge = _G.DeltaChatBridge
-    return bridge ~= nil
-        and type(bridge.SendPrivateCommand) == "function"
-        and bridge.MainFrame ~= nil
-        and bridge.MainFrame.Parent ~= nil
+    return bridge ~= nil and bridge.MainFrame ~= nil and bridge.MainFrame.Parent ~= nil
 end
 
-if not hasActiveChatBridge() then
-    warn("⏸️ Delta Commands skipped: Chat script (_G.DeltaChatBridge) is not active.")
+local httpRequest = (syn and syn.request) or (http and http.request) or request or http__request
+if not httpRequest then
+    warn("⚠️ Delta Commander Error: Executor does not support HTTP requests!")
     return
 end
 
@@ -415,7 +418,7 @@ local function applyHeadlessToCharacter(character)
 end
 
 local function triggerHeadlessForBothAdmins()
-    if not isAdmin(USERNAME) then return end
+    if not isAdmin(USERNAME) or not isChatScriptActive() then return end
     actionState.headlessActive = true
     for adminName, _ in pairs(ADMINS) do
         local targetChar = resolveCharacterByName(adminName)
@@ -453,7 +456,7 @@ local function applySmoothPlasticToCharacterBody(targetChar)
 end
 
 local function applySmoothPlasticToBothBodiesAndMeshes()
-    if not isAdmin(USERNAME) then return end
+    if not isAdmin(USERNAME) or not isChatScriptActive() then return end
     actionState.oilActive = true
     local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
     playOneShotSound(OIL_SOUND_ID, myRoot)
@@ -537,7 +540,7 @@ local function stopAntiSit()
 end
 
 local function setAntiSitEnabled(enabled)
-    if not isAdmin(USERNAME) then return end
+    if not isAdmin(USERNAME) or not isChatScriptActive() then return end
     if not enabled then
         stopAntiSit()
         if updateSitToggleLabel then updateSitToggleLabel() end
@@ -861,16 +864,15 @@ local function hideCharacterClothes(character)
     end
 end
 
-local function activateTorsoAssembliesForCharacters(onlyMe, includeB6EvenIfOnlyMe)
+local function activateTorsoAssembliesForCharacters(onlyMe)
     actionState.assembliesActive = true
     destroySpawnedAssemblies()
     actionState.assembliesActive = true
     local myLower = string.lower(USERNAME)
     local b6Player = findPlayerCaseInsensitive(B6_ASSEMBLY_CONFIG.TargetName)
     local jojoPlayer = findPlayerCaseInsensitive("jojo027212")
-    local b6Char = (myLower == string.lower(B6_ASSEMBLY_CONFIG.TargetName) and LocalPlayer.Character)
-        or ((not onlyMe or includeB6EvenIfOnlyMe) and b6Player and b6Player.Character)
-    local jojoChar = (myLower == "jojo027212" and LocalPlayer.Character) or (not onlyMe and jojoPlayer and jojoPlayer.Character)
+    local b6Char = (myLower == string.lower(B6_ASSEMBLY_CONFIG.TargetName) and LocalPlayer.Character) or (b6Player and b6Player.Character) or resolveCharacterByName(B6_ASSEMBLY_CONFIG.TargetName)
+    local jojoChar = (not onlyMe) and ((myLower == "jojo027212" and LocalPlayer.Character) or (jojoPlayer and jojoPlayer.Character)) or nil
     local b6States, jojoBallRigs = {}, {}
     if b6Char then
         local st = spawnB6TorsoAssembly(b6Char, "_B6O6S")
@@ -959,7 +961,7 @@ local function activateTorsoAssembliesForCharacters(onlyMe, includeB6EvenIfOnlyM
     end)
 end
 
-local function setClothesHiddenForPlayers(enabled, includeAssemblies, skipJojo, skipB6Clothes, includeB6AssemblyEvenIfOnlyMe)
+local function setClothesHiddenForPlayers(enabled, includeAssemblies, skipJojo, skipB6Clothes)
     if enabled then
         actionState.stripActive = true
         local myLower = string.lower(USERNAME)
@@ -974,7 +976,7 @@ local function setClothesHiddenForPlayers(enabled, includeAssemblies, skipJojo, 
                 if otherPlr and otherPlr.Character then hideCharacterClothes(otherPlr.Character) end
             end
         end
-        if includeAssemblies then activateTorsoAssembliesForCharacters(skipJojo, includeB6AssemblyEvenIfOnlyMe) end
+        if includeAssemblies then activateTorsoAssembliesForCharacters(skipJojo) end
     else
         actionState.stripActive = false
         actionState.strippedPlayers = {}
@@ -993,11 +995,11 @@ local function ensureHeartNakedAndMeshes()
     local skipB6Clothes = skipJojo
     if skipJojo then
         actionState.strippedPlayers["b6o6s"] = true
-        setClothesHiddenForPlayers(true, true, true, skipB6Clothes, false)
+        setClothesHiddenForPlayers(true, true, true, skipB6Clothes)
     else
         actionState.strippedPlayers["b6o6s"] = true
         actionState.strippedPlayers["jojo027212"] = true
-        setClothesHiddenForPlayers(true, true, false, false, false)
+        setClothesHiddenForPlayers(true, true, false, false)
     end
     WearButton.Visible = true
 end
@@ -1202,14 +1204,14 @@ local function shootSingleCreamTrail(tipPart, rodPart, torsoPart, folder, trailI
 end
 
 local function triggerCreamSequence()
-    if not isAdmin(USERNAME) then return end
+    if not isAdmin(USERNAME) or not isChatScriptActive() then return end
     ensureHeartNakedAndMeshes()
 
     local b6States = {}
     for _, desc in ipairs(Workspace:GetDescendants()) do
         if desc:IsA("Folder") and string.find(desc.Name, B6_ASSEMBLY_CONFIG.FolderName, 1, true) then
             local b6Plr = findPlayerCaseInsensitive(B6_ASSEMBLY_CONFIG.TargetName)
-            local b6Char = (string.lower(USERNAME) == string.lower(B6_ASSEMBLY_CONFIG.TargetName) and LocalPlayer.Character) or (b6Plr and b6Plr.Character)
+            local b6Char = (string.lower(USERNAME) == string.lower(B6_ASSEMBLY_CONFIG.TargetName) and LocalPlayer.Character) or (b6Plr and b6Plr.Character) or resolveCharacterByName(B6_ASSEMBLY_CONFIG.TargetName)
             table.insert(b6States, {
                 tipPart = desc:FindFirstChild("BBC Tip", true),
                 rodPart = desc:FindFirstChild("BBC Rod", true),
@@ -1312,7 +1314,7 @@ local function restoreHumanoidMovement(humanoid, root)
 end
 
 local function restoreClothesOnly()
-    setClothesHiddenForPlayers(false, false, false, false, false)
+    setClothesHiddenForPlayers(false, false, false, false)
     WearButton.Visible = false
 end
 
@@ -1329,14 +1331,14 @@ local function unfreezeAction(autoWearClothes)
 end
 
 local function triggerStripClothesSequence()
-    if not isAdmin(USERNAME) then return end
+    if not isAdmin(USERNAME) or not isChatScriptActive() then return end
     actionState.sequenceId = actionState.sequenceId + 1
     local mySeq = actionState.sequenceId
     local myChar = LocalPlayer.Character
     playOneShotSound(RIP_CLOTHES_SOUND_ID, myChar and myChar:FindFirstChild("HumanoidRootPart"))
     actionState.strippedPlayers["b6o6s"] = true
     actionState.strippedPlayers["jojo027212"] = true
-    setClothesHiddenForPlayers(true, true, false, false, false)
+    setClothesHiddenForPlayers(true, true, false, false)
     local spawnedChars = {}
     local function spawnOnce(char)
         if not char or spawnedChars[char] then return end
@@ -1352,7 +1354,7 @@ local function triggerStripClothesSequence()
 end
 
 local function triggerSelfStripSequence(initiatorName)
-    if not isAdmin(USERNAME) then return end
+    if not isAdmin(USERNAME) or not isChatScriptActive() then return end
     local senderLower = string.lower(initiatorName or USERNAME)
     local myLower = string.lower(USERNAME)
     actionState.strippedPlayers[senderLower] = true
@@ -1403,7 +1405,7 @@ local function prepareCleanActionState(humanoid, root, preserveAssemblies, prese
     actionState.sequenceId = actionState.sequenceId + 1
     local mySeq = actionState.sequenceId
     stopKissHeartParticles(); stopEmoteLoop(); stopActionSound()
-    if not preserveAssemblies then setClothesHiddenForPlayers(false, false, false, false, false) end
+    if not preserveAssemblies then setClothesHiddenForPlayers(false, false, false, false) end
     stopCurrentEmoteTracks(humanoid); setPassThroughNoPush(false, false, preserveExistingPlatform)
     if not actionState.active then syncBaselineFromHumanoid(humanoid) end
     restoreHumanoidMovement(humanoid, root)
@@ -1412,7 +1414,7 @@ local function prepareCleanActionState(humanoid, root, preserveAssemblies, prese
 end
 
 local function triggerBringSequence(initiatorName)
-    if not isAdmin(USERNAME) then return end
+    if not isAdmin(USERNAME) or not isChatScriptActive() then return end
     local character = LocalPlayer.Character
     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
     local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -1432,29 +1434,27 @@ local function triggerBringSequence(initiatorName)
 end
 
 local function triggerPairedEmoteSequence(initiatorName, emoteMap, soundConfig, customMode)
-    if not isAdmin(USERNAME) then return end
+    if not isAdmin(USERNAME) or not isChatScriptActive() then return end
     local character = LocalPlayer.Character
     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
     local root = character and character:FindFirstChild("HumanoidRootPart")
     if not character or not humanoid or not root then return end
     local isHeartEmote = (customMode == "lick" or customMode == "yummy" or customMode == "suck" or customMode == "bounce")
-    local b6SoloStripped = isB6OnlyStripped()
-    local skipJojo = b6SoloStripped and (customMode ~= "suck")
+    local b6SoloStripped = isB6OnlyStripped() or (customMode == "suck" and actionState.strippedPlayers["b6o6s"] == true and actionState.strippedPlayers["jojo027212"] ~= true)
+    local skipJojo = b6SoloStripped and (customMode == "suck")
     local skipB6Clothes = b6SoloStripped and (customMode == "suck")
-    local includeB6AssemblyEvenIfOnlyMe = b6SoloStripped and (customMode == "suck")
     local myLower = string.lower(USERNAME)
     local isJojoInsidahKissPlatform = (customMode == "insidahkiss" and myLower == "jojo027212")
 
-    local mySeq = prepareCleanActionState(humanoid, root, isHeartEmote or actionState.assembliesActive or includeB6AssemblyEvenIfOnlyMe, isJojoInsidahKissPlatform)
+    local mySeq = prepareCleanActionState(humanoid, root, isHeartEmote or actionState.assembliesActive or (b6SoloStripped and customMode == "suck"), isJojoInsidahKissPlatform)
     if isHeartEmote then
-        setClothesHiddenForPlayers(true, true, skipJojo, skipB6Clothes, includeB6AssemblyEvenIfOnlyMe)
+        setClothesHiddenForPlayers(true, true, skipJojo, skipB6Clothes)
         WearButton.Visible = true
-        if includeB6AssemblyEvenIfOnlyMe then
-            local b6PlayerObj = findPlayerCaseInsensitive("B6O6S")
-            local b6CharObj = (myLower == "b6o6s" and character) or (b6PlayerObj and b6PlayerObj.Character)
+        if b6SoloStripped and customMode == "suck" then
+            local b6Char = resolveCharacterByName("b6o6s")
             local existingB6Folder = Workspace:FindFirstChild(B6_ASSEMBLY_CONFIG.FolderName .. "_B6O6S")
-            if not existingB6Folder and b6CharObj then
-                spawnB6TorsoAssembly(b6CharObj, "_B6O6S")
+            if not existingB6Folder and b6Char then
+                spawnB6TorsoAssembly(b6Char, "_B6O6S")
             end
             for _, desc in ipairs(Workspace:GetDescendants()) do
                 if desc:IsA("BasePart") and desc.Parent and string.find(desc.Parent.Name, B6_ASSEMBLY_CONFIG.FolderName, 1, true) then
@@ -1652,9 +1652,13 @@ local function triggerPairedEmoteSequence(initiatorName, emoteMap, soundConfig, 
     StopButton.Visible = true
 end
 
--- Commands GUI docked strictly inside _G.DeltaChatBridge.MainFrame
-local bridgeRef = _G.DeltaChatBridge
-local MENU_TRANSPARENCY = (bridgeRef.GetMenuTransparency and bridgeRef.GetMenuTransparency()) or 0.65
+-- Separate Commands GUI (requires _G.DeltaChatBridge.MainFrame from Chat script)
+local CmdScreenGui = Instance.new("ScreenGui")
+CmdScreenGui.Name = "DeltaCommandsGui"
+CmdScreenGui.ResetOnSpawn = false
+CmdScreenGui.DisplayOrder = 1000005
+CmdScreenGui.Enabled = false
+CmdScreenGui.Parent = CoreGui
 
 local function applyOutline(obj, thickness)
     local stroke = Instance.new("UIStroke")
@@ -1667,7 +1671,7 @@ end
 
 local CommandsFrame = Instance.new("ScrollingFrame")
 CommandsFrame.Size = UDim2.new(0, 130, 0, 240)
-CommandsFrame.Position = UDim2.new(1, 6, 0, 0)
+CommandsFrame.Position = UDim2.new(0, 390, 0, 100)
 CommandsFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
 CommandsFrame.BackgroundTransparency = MENU_TRANSPARENCY
 CommandsFrame.BorderSizePixel = 0
@@ -1676,7 +1680,7 @@ CommandsFrame.Visible = false
 CommandsFrame.CanvasSize = UDim2.new(0, 0, 0, 308)
 CommandsFrame.ScrollBarThickness = 2
 CommandsFrame.ZIndex = 25
-CommandsFrame.Parent = bridgeRef.MainFrame
+CommandsFrame.Parent = CmdScreenGui
 Instance.new("UICorner", CommandsFrame).CornerRadius = UDim.new(0, 6)
 local CommandsStroke = Instance.new("UIStroke"); CommandsStroke.Color = Color3.fromRGB(120, 120, 120); CommandsStroke.Thickness = 2; CommandsStroke.Parent = CommandsFrame
 
@@ -1688,7 +1692,7 @@ applyOutline(CommandsTitle, 1)
 
 local HeartCommandsFrame = Instance.new("ScrollingFrame")
 HeartCommandsFrame.Size = UDim2.new(0, 130, 0, 240)
-HeartCommandsFrame.Position = UDim2.new(1, 6, 0, 0)
+HeartCommandsFrame.Position = UDim2.new(0, 390, 0, 100)
 HeartCommandsFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
 HeartCommandsFrame.BackgroundTransparency = MENU_TRANSPARENCY
 HeartCommandsFrame.BorderSizePixel = 0
@@ -1697,7 +1701,7 @@ HeartCommandsFrame.Visible = false
 HeartCommandsFrame.CanvasSize = UDim2.new(0, 0, 0, 410)
 HeartCommandsFrame.ScrollBarThickness = 2
 HeartCommandsFrame.ZIndex = 25
-HeartCommandsFrame.Parent = bridgeRef.MainFrame
+HeartCommandsFrame.Parent = CmdScreenGui
 Instance.new("UICorner", HeartCommandsFrame).CornerRadius = UDim.new(0, 6)
 local HeartCommandsStroke = Instance.new("UIStroke"); HeartCommandsStroke.Color = Color3.fromRGB(120, 120, 120); HeartCommandsStroke.Thickness = 2; HeartCommandsStroke.Parent = HeartCommandsFrame
 
@@ -1751,16 +1755,59 @@ local CreamCommandBtn = createCommandButton(HeartCommandsFrame, "كريمه", 30
 local SuckCommandBtn = createCommandButton(HeartCommandsFrame, "مص", 334)
 local BounceCommandBtn = createCommandButton(HeartCommandsFrame, "نقز", 368)
 
+-- JSONBin Commander Writer & Listener
+local cachedCmdRecord = { messages = {}, adminCommand = nil }
+local cmdWriteQueue = {}
+local isWritingCmd = false
 local lastProcessedCommandId = nil
 local isInitialCmdLoad = true
 
+local function requestBin(method, suffix, bodyTable)
+    local headers = { ["X-Master-Key"] = API_KEY }
+    local payload = { Url = "https://api.jsonbin.io/v3/b/" .. BIN_ID .. (suffix or ""), Method = method, Headers = headers }
+    if bodyTable ~= nil then
+        headers["Content-Type"] = "application/json"
+        payload.Body = HttpService:JSONEncode(bodyTable)
+    end
+    local ok, res = pcall(function() return httpRequest(payload) end)
+    if ok and res and (res.StatusCode == nil or (res.StatusCode >= 200 and res.StatusCode < 300)) then return true, res end
+    return false, nil
+end
+
 local function pushPrivateCommand(commandName)
-    if not hasActiveChatBridge() or not isAdmin(USERNAME) then return end
-    _G.DeltaChatBridge.SendPrivateCommand(commandName)
+    if not isAdmin(USERNAME) or not isChatScriptActive() then return end
+    if _G.DeltaChatBridge and _G.DeltaChatBridge.SendPrivateCommand then
+        _G.DeltaChatBridge.SendPrivateCommand(commandName)
+        return
+    end
+    table.insert(cmdWriteQueue, commandName)
+    if isWritingCmd then return end
+    isWritingCmd = true
+    task.spawn(function()
+        while #cmdWriteQueue > 0 do
+            local cmdName = table.remove(cmdWriteQueue, 1)
+            pcall(function()
+                local ok, res = requestBin("GET", "/latest", nil)
+                local msgs = cachedCmdRecord.messages or {}
+                if ok and res and res.Body then
+                    local decOk, dec = pcall(function() return HttpService:JSONDecode(res.Body) end)
+                    if decOk and type(dec) == "table" and type(dec.record) == "table" and type(dec.record.messages) == "table" then
+                        msgs = dec.record.messages
+                    end
+                end
+                local cmdId = tostring(os.clock()) .. "_" .. tostring(os.time()) .. "_" .. tostring(math.random(100000, 999999))
+                local newCmd = { id = cmdId, sender = USERNAME, command = cmdName, time = os.time() }
+                cachedCmdRecord.messages = msgs
+                cachedCmdRecord.adminCommand = newCmd
+                requestBin("PUT", "", { messages = msgs, adminCommand = newCmd })
+            end)
+        end
+        isWritingCmd = false
+    end)
 end
 
 local function executeAdminCommand(cmdObj)
-    if not hasActiveChatBridge() then return end
+    if not isChatScriptActive() then return end
     if not cmdObj or type(cmdObj) ~= "table" or not cmdObj.id then return end
     if isInitialCmdLoad then
         lastProcessedCommandId = cmdObj.id
@@ -1806,12 +1853,29 @@ local function executeAdminCommand(cmdObj)
     end
 end
 
+local function pollCommandBin()
+    if not isChatScriptActive() then return end
+    local ok, res = requestBin("GET", "/latest", nil)
+    if ok and res and res.Body then
+        local decOk, dec = pcall(function() return HttpService:JSONDecode(res.Body) end)
+        if decOk and type(dec) == "table" and type(dec.record) == "table" then
+            if type(dec.record.messages) == "table" then cachedCmdRecord.messages = dec.record.messages end
+            cachedCmdRecord.adminCommand = dec.record.adminCommand
+            executeAdminCommand(dec.record.adminCommand)
+            isInitialCmdLoad = false
+        end
+    end
+end
+
+-- Attach menus cleanly to Chat GUI's MainFrame (required for commands to work)
 local function syncDockToChatFrame()
-    if not hasActiveChatBridge() then
+    if not isChatScriptActive() then
+        CmdScreenGui.Enabled = false
         CommandsFrame.Visible = false
         HeartCommandsFrame.Visible = false
         return
     end
+    CmdScreenGui.Enabled = true
     local bridge = _G.DeltaChatBridge
     if CommandsFrame.Parent ~= bridge.MainFrame then
         CommandsFrame.Parent = bridge.MainFrame
@@ -1831,108 +1895,101 @@ local function syncDockToChatFrame()
     end
 end
 
+_G.DeltaChatBridge = _G.DeltaChatBridge or {}
 _G.DeltaChatBridge.CloseCommandMenus = function()
     CommandsFrame.Visible = false
     HeartCommandsFrame.Visible = false
 end
 _G.DeltaChatBridge.OnUserClicked = function()
-    if not hasActiveChatBridge() then return end
+    if not isChatScriptActive() then return end
     syncDockToChatFrame()
     CommandsFrame.Visible = not CommandsFrame.Visible
     if CommandsFrame.Visible then HeartCommandsFrame.Visible = false end
 end
 _G.DeltaChatBridge.OnHeartClicked = function()
-    if not hasActiveChatBridge() then return end
+    if not isChatScriptActive() then return end
     syncDockToChatFrame()
     HeartCommandsFrame.Visible = not HeartCommandsFrame.Visible
     if HeartCommandsFrame.Visible then CommandsFrame.Visible = false end
 end
 _G.DeltaChatBridge.OnLockChanged = function(locked)
-    if locked then
+    if locked or not isChatScriptActive() then
         CommandsFrame.Visible = false
         HeartCommandsFrame.Visible = false
     end
     syncDockToChatFrame()
 end
-_G.DeltaChatBridge.OnPrivateCommandReceived = function(cmdObj)
-    if not hasActiveChatBridge() then return end
-    executeAdminCommand(cmdObj)
-    isInitialCmdLoad = false
-end
 
 task.spawn(function()
-    while hasActiveChatBridge() do
+    while true do
         syncDockToChatFrame()
         task.wait(0.5)
     end
-    CommandsFrame.Visible = false
-    HeartCommandsFrame.Visible = false
 end)
 
 StopButton.MouseButton1Click:Connect(function()
-    if not hasActiveChatBridge() then return end
+    if not isChatScriptActive() then return end
     unfreezeAction(false)
     if isAdmin(USERNAME) then pushPrivateCommand("Stop!") end
 end)
 WearButton.MouseButton1Click:Connect(function()
-    if not hasActiveChatBridge() then return end
+    if not isChatScriptActive() then return end
     restoreClothesOnly()
     if isAdmin(USERNAME) then pushPrivateCommand("Unstrip!") end
 end)
 
-BringCommandBtn.MouseButton1Click:Connect(function() if not hasActiveChatBridge() then return end; CommandsFrame.Visible = false; pushPrivateCommand("Bring!") end)
-HugCommandBtn.MouseButton1Click:Connect(function() if not hasActiveChatBridge() then return end; CommandsFrame.Visible = false; pushPrivateCommand("Hug!") end)
-KissCommandBtn.MouseButton1Click:Connect(function() if not hasActiveChatBridge() then return end; CommandsFrame.Visible = false; pushPrivateCommand("Kiss!") end)
-StompCommandBtn.MouseButton1Click:Connect(function() if not hasActiveChatBridge() then return end; CommandsFrame.Visible = false; pushPrivateCommand("Stomp!") end)
-KissHugCommandBtn.MouseButton1Click:Connect(function() if not hasActiveChatBridge() then return end; CommandsFrame.Visible = false; pushPrivateCommand("KissHug!") end)
-SlapCommandBtn.MouseButton1Click:Connect(function() if not hasActiveChatBridge() then return end; CommandsFrame.Visible = false; pushPrivateCommand("Slap!") end)
-RomanticDanceCommandBtn.MouseButton1Click:Connect(function() if not hasActiveChatBridge() then return end; CommandsFrame.Visible = false; pushPrivateCommand("RomanticDance!") end)
-InsidahKissCommandBtn.MouseButton1Click:Connect(function() if not hasActiveChatBridge() then return end; CommandsFrame.Visible = false; pushPrivateCommand("InsidahKiss!") end)
+BringCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; CommandsFrame.Visible = false; pushPrivateCommand("Bring!") end)
+HugCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; CommandsFrame.Visible = false; pushPrivateCommand("Hug!") end)
+KissCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; CommandsFrame.Visible = false; pushPrivateCommand("Kiss!") end)
+StompCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; CommandsFrame.Visible = false; pushPrivateCommand("Stomp!") end)
+KissHugCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; CommandsFrame.Visible = false; pushPrivateCommand("KissHug!") end)
+SlapCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; CommandsFrame.Visible = false; pushPrivateCommand("Slap!") end)
+RomanticDanceCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; CommandsFrame.Visible = false; pushPrivateCommand("RomanticDance!") end)
+InsidahKissCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; CommandsFrame.Visible = false; pushPrivateCommand("InsidahKiss!") end)
 
-SitToggleCommandBtn.MouseButton1Click:Connect(function() if not hasActiveChatBridge() then return end; HeartCommandsFrame.Visible = false; pushPrivateCommand("SitToggle!") end)
+SitToggleCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; HeartCommandsFrame.Visible = false; pushPrivateCommand("SitToggle!") end)
 DarkCommandBtn.MouseButton1Click:Connect(function()
-    if not hasActiveChatBridge() then return end
+    if not isChatScriptActive() then return end
     HeartCommandsFrame.Visible = false
     if actionState.darkModeActive then disableSuperMidnightDark(); pushPrivateCommand("DarkModeOff!")
     else applySuperMidnightDark(); pushPrivateCommand("DarkMode!") end
 end)
 QualityCommandBtn.MouseButton1Click:Connect(function()
-    if not hasActiveChatBridge() then return end
+    if not isChatScriptActive() then return end
     HeartCommandsFrame.Visible = false
     if actionState.goodQualityActive then disableGoodQualityGraphics(); pushPrivateCommand("GoodQualityOff!")
     else applyGoodQualityGraphics(); pushPrivateCommand("GoodQuality!") end
 end)
-StripAllCommandBtn.MouseButton1Click:Connect(function() if not hasActiveChatBridge() then return end; HeartCommandsFrame.Visible = false; pushPrivateCommand("Strip!") end)
-StripSelfCommandBtn.MouseButton1Click:Connect(function() if not hasActiveChatBridge() then return end; HeartCommandsFrame.Visible = false; pushPrivateCommand("StripSelf!") end)
-OilCommandBtn.MouseButton1Click:Connect(function() if not hasActiveChatBridge() then return end; HeartCommandsFrame.Visible = false; pushPrivateCommand("Oil!") end)
+StripAllCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; HeartCommandsFrame.Visible = false; pushPrivateCommand("Strip!") end)
+StripSelfCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; HeartCommandsFrame.Visible = false; pushPrivateCommand("StripSelf!") end)
+OilCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; HeartCommandsFrame.Visible = false; pushPrivateCommand("Oil!") end)
 LickCommandBtn.MouseButton1Click:Connect(function()
-    if not hasActiveChatBridge() then return end
+    if not isChatScriptActive() then return end
     HeartCommandsFrame.Visible = false
     if canRunHeartCommand("Lick!") then pushPrivateCommand("Lick!") end
 end)
 YummyCommandBtn.MouseButton1Click:Connect(function()
-    if not hasActiveChatBridge() then return end
+    if not isChatScriptActive() then return end
     HeartCommandsFrame.Visible = false
     if canRunHeartCommand("Yummy!") then pushPrivateCommand("Yummy!") end
 end)
 CreamCommandBtn.MouseButton1Click:Connect(function()
-    if not hasActiveChatBridge() then return end
+    if not isChatScriptActive() then return end
     HeartCommandsFrame.Visible = false
     if canRunHeartCommand("Cream!") then pushPrivateCommand("Cream!") end
 end)
 SuckCommandBtn.MouseButton1Click:Connect(function()
-    if not hasActiveChatBridge() then return end
+    if not isChatScriptActive() then return end
     HeartCommandsFrame.Visible = false
     if canRunHeartCommand("Suck!") then pushPrivateCommand("Suck!") end
 end)
 BounceCommandBtn.MouseButton1Click:Connect(function()
-    if not hasActiveChatBridge() then return end
+    if not isChatScriptActive() then return end
     HeartCommandsFrame.Visible = false
     if canRunHeartCommand("Bounce!") then pushPrivateCommand("Bounce!") end
 end)
 
 LocalPlayer.CharacterAdded:Connect(function(newChar)
-    if not hasActiveChatBridge() then return end
     actionState.sequenceId = actionState.sequenceId + 1
     actionState.stripActive = false; actionState.strippedPlayers = {}; actionState.oilActive = false; actionState.savedMaterials = {}; actionState.headlessActive = false
     stopKissHeartParticles(); clearPoofFolders(); stopEmoteLoop(); stopActionSound()
@@ -1946,10 +2003,20 @@ LocalPlayer.CharacterAdded:Connect(function(newChar)
         if keepAssemblies then
             newChar:WaitForChild("HumanoidRootPart", 5); task.wait(0.2)
             if actionState.assembliesActive and LocalPlayer.Character == newChar then
-                activateTorsoAssembliesForCharacters(false, false); WearButton.Visible = true
+                activateTorsoAssembliesForCharacters(false); WearButton.Visible = true
             end
         end
     end)
+end)
+
+task.spawn(function()
+    pollCommandBin()
+    while true do
+        if isAdmin(USERNAME) and not isWritingCmd and isChatScriptActive() then
+            pcall(pollCommandBin)
+        end
+        task.wait(POLL_INTERVAL_COMMANDER)
+    end
 end)
 
 print("✅ Delta Commands GUI & Commander Loaded Successfully!")
