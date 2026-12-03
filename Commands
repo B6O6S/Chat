@@ -31,6 +31,7 @@ local INSIDAH_KISS_EMOTES = { ["b6o6s"] = 88789316279851, ["jojo027212"] = 99449
 local STOMP_EMOTES = { ["b6o6s"] = 88789316279851, ["jojo027212"] = 112526812244787 }
 local YUMMY_EMOTES = { ["b6o6s"] = 117367669653012, ["jojo027212"] = 119973148778428 }
 local LICK_EMOTES = { ["b6o6s"] = 130792370693637, ["jojo027212"] = 138760353874506 }
+local DOGGY_EMOTES = { ["b6o6s"] = 123074959481668, ["jojo027212"] = 138760353874506 }
 local SLAP_EMOTES = { ["b6o6s"] = 90425743502387, ["jojo027212"] = 118273721275238 }
 local ROMANTIC_DANCE_EMOTES = { ["b6o6s"] = 123032739590624, ["jojo027212"] = 117498793976482 }
 local SUCK_EMOTES = { ["b6o6s"] = 80714705050002, ["jojo027212"] = 131753090209708 }
@@ -150,7 +151,6 @@ local POOF_PARTICLE_COUNT = 18
 local POOF_DURATION = 0.5
 local CREAM_PUDDLE_LIFETIME = 30
 local CREAM_PUDDLE_TRANSPARENCY = 0.3
-local OIL_REFLECTANCE = 0.15
 
 --// DELTA FIRST PERSON BODY VIEW SETTINGS
 local POV_CAMERA_OFFSET = Vector3.new(0, 0.95, 0)
@@ -464,9 +464,9 @@ end
 local function setPartSmoothPlastic(part)
     if not part or not part:IsA("BasePart") or part.Name == "HumanoidRootPart" then return end
     if actionState.savedMaterials[part] == nil then
-        actionState.savedMaterials[part] = { Material = part.Material, Reflectance = part.Reflectance }
+        actionState.savedMaterials[part] = part.Material
     end
-    pcall(function() part.Material = Enum.Material.SmoothPlastic; part.Reflectance = OIL_REFLECTANCE end)
+    pcall(function() part.Material = Enum.Material.SmoothPlastic end)
 end
 
 local function applySmoothPlasticToCharacterBody(targetChar)
@@ -507,7 +507,6 @@ local function clearSmoothPlasticFromBodiesAndMeshes()
             pcall(function()
                 if type(origState) == "table" then
                     if origState.Material then part.Material = origState.Material end
-                    if origState.Reflectance ~= nil then part.Reflectance = origState.Reflectance end
                 else
                     part.Material = origState
                 end
@@ -809,22 +808,28 @@ Instance.new("UICorner", StopButton).CornerRadius = UDim.new(0, 8)
 local WearButton = Instance.new("TextButton"); WearButton.Size = UDim2.new(0, 100, 0, 38); WearButton.Position = UDim2.new(0.5, -50, 0.88, 0); WearButton.BackgroundColor3 = Color3.fromRGB(45, 155, 85); WearButton.TextColor3 = Color3.fromRGB(255, 255, 255); WearButton.TextSize = 16; WearButton.Font = Enum.Font.SourceSansBold; WearButton.Text = "Wear"; WearButton.BorderSizePixel = 0; WearButton.Visible = false; WearButton.ZIndex = 50; WearButton.Parent = StopScreenGui
 Instance.new("UICorner", WearButton).CornerRadius = UDim.new(0, 8)
 
-local POVButton = Instance.new("TextButton"); POVButton.Size = UDim2.new(0, 100, 0, 38); POVButton.Position = UDim2.new(0.5, 58, 0.88, 0); POVButton.BackgroundColor3 = Color3.fromRGB(70, 110, 210); POVButton.TextColor3 = Color3.fromRGB(255, 255, 255); POVButton.TextSize = 16; POVButton.Font = Enum.Font.SourceSansBold; POVButton.Text = "POV"; POVButton.BorderSizePixel = 0; POVButton.Visible = false; POVButton.ZIndex = 50; POVButton.Parent = StopScreenGui
+local POVButton = Instance.new("TextButton"); POVButton.Size = UDim2.new(0, 100, 0, 38); POVButton.Position = UDim2.new(0.5, 58, 0.88, 0); POVButton.BackgroundColor3 = Color3.fromRGB(0, 0, 0); POVButton.TextColor3 = Color3.fromRGB(255, 255, 255); POVButton.TextSize = 16; POVButton.Font = Enum.Font.SourceSansBold; POVButton.Text = "POV"; POVButton.BorderSizePixel = 0; POVButton.Visible = false; POVButton.ZIndex = 50; POVButton.Parent = StopScreenGui
 Instance.new("UICorner", POVButton).CornerRadius = UDim.new(0, 8)
+
+local setPOVEnabled
 
 local function updatePOVButtonAppearance()
     if povState.enabled then
-        POVButton.BackgroundColor3 = Color3.fromRGB(245, 145, 35)
+        POVButton.BackgroundColor3 = Color3.fromRGB(35, 185, 75)
         POVButton.Text = "POV: ON"
     else
-        POVButton.BackgroundColor3 = Color3.fromRGB(70, 110, 210)
+        POVButton.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
         POVButton.Text = "POV"
     end
 end
 
 local function syncActionButtonsVisibility()
-    local showWithStopWear = StopButton.Visible or WearButton.Visible
+    local guiActive = StopScreenGui.Parent ~= nil and StopScreenGui.Enabled ~= false
+    local showWithStopWear = guiActive and (StopButton.Visible or WearButton.Visible)
     POVButton.Visible = showWithStopWear
+    if not showWithStopWear and povState.enabled and setPOVEnabled then
+        setPOVEnabled(false)
+    end
     updatePOVButtonAppearance()
 end
 
@@ -905,7 +910,7 @@ local function updatePOVCamera()
         CFrame.new(POV_CAMERA_OFFSET)
 end
 
-local function setPOVEnabled(enabled)
+setPOVEnabled = function(enabled)
     if enabled then
         if povState.enabled then
             updatePOVButtonAppearance()
@@ -998,7 +1003,29 @@ UserInputService.InputEnded:Connect(function(input)
 end)
 
 POVButton.MouseButton1Click:Connect(function()
+    if not POVButton.Visible then
+        setPOVEnabled(false)
+        return
+    end
     setPOVEnabled(not povState.enabled)
+end)
+
+POVButton:GetPropertyChangedSignal("Visible"):Connect(function()
+    if not POVButton.Visible and povState.enabled then
+        setPOVEnabled(false)
+    end
+end)
+
+StopScreenGui:GetPropertyChangedSignal("Enabled"):Connect(function()
+    if not StopScreenGui.Enabled and povState.enabled then
+        setPOVEnabled(false)
+    end
+end)
+
+StopScreenGui.AncestryChanged:Connect(function(_, parent)
+    if not parent and povState.enabled then
+        setPOVEnabled(false)
+    end
 end)
 
 local function destroyFloatPlatform()
@@ -1540,6 +1567,7 @@ local function unfreezeAction(autoWearClothes)
     actionState.active = false
     stopKissHeartParticles(); clearPoofFolders(); stopEmoteLoop(); stopActionSound()
     StopButton.Visible = false
+    setPOVEnabled(false)
     syncActionButtonsVisibility()
     local character = LocalPlayer.Character
     stopCurrentEmoteTracks(character and character:FindFirstChildOfClass("Humanoid"))
@@ -1659,7 +1687,7 @@ local function triggerPairedEmoteSequence(initiatorName, emoteMap, soundConfig, 
     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
     local root = character and character:FindFirstChild("HumanoidRootPart")
     if not character or not humanoid or not root then return end
-    local isHeartEmote = (customMode == "lick" or customMode == "yummy" or customMode == "suck" or customMode == "bounce")
+    local isHeartEmote = (customMode == "lick" or customMode == "yummy" or customMode == "suck" or customMode == "bounce" or customMode == "doggy")
     local b6SoloStripped = isB6OnlyStripped() or (customMode == "suck" and actionState.strippedPlayers["b6o6s"] == true and actionState.strippedPlayers["jojo027212"] ~= true)
     local skipJojo = b6SoloStripped and (customMode == "suck")
     local skipB6Clothes = b6SoloStripped and (customMode == "suck")
@@ -1717,6 +1745,23 @@ local function triggerPairedEmoteSequence(initiatorName, emoteMap, soundConfig, 
                 createFloatPlatformAtPosition(jojoPos, humanoid.HipHeight, -humanoid.HipHeight - 1.25)
                 root.CFrame = CFrame.lookAt(jojoPos, jojoPos - lookDir)
                 applyNearbyWorldPassThrough(root)
+            elseif myLower == "b6o6s" then
+                root.CFrame = CFrame.lookAt(b6Pos, b6Pos + lookDir)
+            else
+                root.CFrame = CFrame.lookAt(baseCF.Position, baseCF.Position + lookDir)
+            end
+        end
+    elseif customMode == "doggy" then
+        local ref = b6Root or (myLower == "b6o6s" and root) or anchorRoot or jojoRoot
+        if ref then
+            local baseCF = ref.CFrame
+            local lookDir = baseCF.LookVector
+            local b6Pos = baseCF.Position
+            root.AssemblyLinearVelocity = Vector3.zero
+            root.AssemblyAngularVelocity = Vector3.zero
+            if myLower == "jojo027212" then
+                local frontPos = b6Pos + (lookDir * 1)
+                root.CFrame = CFrame.lookAt(frontPos, frontPos + lookDir)
             elseif myLower == "b6o6s" then
                 root.CFrame = CFrame.lookAt(b6Pos, b6Pos + lookDir)
             else
@@ -1856,6 +1901,15 @@ local function triggerPairedEmoteSequence(initiatorName, emoteMap, soundConfig, 
                     pcall(function() humanoid:PlayEmoteAndGetAnimTrackById(emoteId) end)
                 end
             end)
+        elseif customMode == "doggy" and myLower == "b6o6s" then
+            actionState.emoteLoopThread = task.spawn(function()
+                while actionState.active and actionState.sequenceId == mySeq do
+                    task.wait(1)
+                    if not actionState.active or actionState.sequenceId ~= mySeq then break end
+                    stopCurrentEmoteTracks(humanoid)
+                    pcall(function() humanoid:PlayEmoteAndGetAnimTrackById(emoteId) end)
+                end
+            end)
         end
     end
 
@@ -1920,7 +1974,7 @@ HeartCommandsFrame.BackgroundTransparency = MENU_TRANSPARENCY
 HeartCommandsFrame.BorderSizePixel = 0
 HeartCommandsFrame.Active = true
 HeartCommandsFrame.Visible = false
-HeartCommandsFrame.CanvasSize = UDim2.new(0, 0, 0, 410)
+HeartCommandsFrame.CanvasSize = UDim2.new(0, 0, 0, 444)
 HeartCommandsFrame.ScrollBarThickness = 2
 HeartCommandsFrame.ZIndex = 25
 HeartCommandsFrame.Parent = CmdScreenGui
@@ -1976,6 +2030,7 @@ local YummyCommandBtn = createCommandButton(HeartCommandsFrame, "يميمي", 26
 local CreamCommandBtn = createCommandButton(HeartCommandsFrame, "كريمه", 300)
 local SuckCommandBtn = createCommandButton(HeartCommandsFrame, "مص", 334)
 local BounceCommandBtn = createCommandButton(HeartCommandsFrame, "نقز", 368)
+local DoggyCommandBtn = createCommandButton(HeartCommandsFrame, "دوقي", 402)
 
 -- JSONBin Commander Writer & Listener
 local cachedCmdRecord = { messages = {}, adminCommand = nil }
@@ -2066,6 +2121,7 @@ local function executeAdminCommand(cmdObj)
         elseif c == "Lick!" and canRunHeartCommand("Lick!") then task.spawn(function() triggerPairedEmoteSequence(cmdObj.sender, LICK_EMOTES, { id = LICK_SOUND_ID, mode = "every1s" }, "lick") end)
         elseif c == "Suck!" and canRunHeartCommand("Suck!") then task.spawn(function() triggerPairedEmoteSequence(cmdObj.sender, SUCK_EMOTES, { id = SUCK_SOUND_ID, mode = "loop" }, "suck") end)
         elseif c == "Bounce!" and canRunHeartCommand("Bounce!") then task.spawn(function() triggerPairedEmoteSequence(cmdObj.sender, BOUNCE_EMOTES, { id = BOUNCE_SOUND_ID, mode = "every1_2s" }, "bounce") end)
+        elseif c == "Doggy!" and canRunHeartCommand("Doggy!") then task.spawn(function() triggerPairedEmoteSequence(cmdObj.sender, DOGGY_EMOTES, { id = YUMMY_SOUND_ID, mode = "every1_35s" }, "doggy") end)
         elseif c == "Strip!" then task.spawn(triggerStripClothesSequence)
         elseif c == "StripSelf!" then task.spawn(function() triggerSelfStripSequence(cmdObj.sender) end)
         elseif c == "Oil!" then task.spawn(applySmoothPlasticToBothBodiesAndMeshes)
@@ -2209,6 +2265,11 @@ BounceCommandBtn.MouseButton1Click:Connect(function()
     if not isChatScriptActive() then return end
     HeartCommandsFrame.Visible = false
     if canRunHeartCommand("Bounce!") then pushPrivateCommand("Bounce!") end
+end)
+DoggyCommandBtn.MouseButton1Click:Connect(function()
+    if not isChatScriptActive() then return end
+    HeartCommandsFrame.Visible = false
+    if canRunHeartCommand("Doggy!") then pushPrivateCommand("Doggy!") end
 end)
 
 LocalPlayer.CharacterAdded:Connect(function(newChar)
