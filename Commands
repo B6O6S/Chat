@@ -339,6 +339,49 @@ local function syncB6MeshSkinColor(b6State)
     end
 end
 
+local function updateJojoBallRigStep(rig, clampedDt)
+    if not (rig and rig.character and rig.character.Parent and rig.torso and rig.torso.Parent) then return end
+    local torso = rig.torso
+    local curVel, curAngVel = torso.AssemblyLinearVelocity, torso.AssemblyAngularVelocity
+    local worldAccel = (curVel - rig.prevVel) / clampedDt
+    local worldAngAccel = (curAngVel - rig.prevAngVel) / clampedDt
+    rig.prevVel, rig.prevAngVel = curVel, curAngVel
+    local localAccel = torso.CFrame:VectorToObjectSpace(worldAccel)
+    local localAngVel = torso.CFrame:VectorToObjectSpace(curAngVel)
+    local localAngAccel = torso.CFrame:VectorToObjectSpace(worldAngAccel)
+    local maxPos, maxTilt, stiff, damp = JOJO_BALL_CONFIG.MaxJiggleOffset, JOJO_BALL_CONFIG.MaxJiggleTilt, JOJO_BALL_CONFIG.JiggleStiffness, JOJO_BALL_CONFIG.JiggleDamping
+    local targetBodyPos = clampVec3(Vector3.new(-localAccel.X * 0.0016 - localAngVel.Y * 0.006, -localAccel.Y * 0.0018, -localAccel.Z * 0.0016 + localAngVel.Y * 0.006), maxPos)
+    local targetBodyRot = clampVec3(Vector3.new(-localAccel.Y * 0.003 - localAngAccel.X * 0.006, -localAngVel.Y * 0.045 - localAngAccel.Y * 0.006, localAccel.X * 0.003 - localAngAccel.Z * 0.006), maxTilt)
+    local steps = 3; local subDt = clampedDt / steps
+    for _ = 1, steps do
+        rig.bodyJiggleVel += ((targetBodyPos - rig.bodyJigglePos) * stiff - rig.bodyJiggleVel * damp) * subDt
+        rig.bodyJigglePos = clampVec3(rig.bodyJigglePos + rig.bodyJiggleVel * subDt, maxPos)
+        rig.bodyJiggleRotVel += ((targetBodyRot - rig.bodyJiggleRot) * stiff - rig.bodyJiggleRotVel * damp) * subDt
+        rig.bodyJiggleRot = clampVec3(rig.bodyJiggleRot + rig.bodyJiggleRotVel * subDt, maxTilt)
+    end
+    local bodyJiggleCF = CFrame.new(rig.bodyJigglePos) * CFrame.Angles(rig.bodyJiggleRot.X, rig.bodyJiggleRot.Y, rig.bodyJiggleRot.Z)
+    rig.skinBall.Color = torso.Color
+    rig.skinBall.CFrame = torso.CFrame * bodyJiggleCF * CFrame.new(JOJO_BALL_CONFIG.SkinOffset)
+    rig.salmonBall.CFrame = torso.CFrame * bodyJiggleCF * CFrame.new(JOJO_BALL_CONFIG.SalmonOffset + Vector3.new(JOJO_BALL_CONFIG.StickDistance, 0, 0))
+    for _, data in ipairs(rig.extraBalls) do
+        if data.ball1 and data.ball2 then
+            if data.ball1.Color ~= JOJO_BALL_CONFIG.SalmonColor then data.ball1.Color = torso.Color; data.ball2.Color = torso.Color end
+            local targetBallPos = clampVec3(Vector3.new(-localAccel.X * 0.002 - localAngVel.Y * 0.008, -localAccel.Y * 0.0022, -localAccel.Z * 0.002 + localAngVel.Y * 0.008), maxPos)
+            local targetBallRot = clampVec3(Vector3.new(-localAccel.Y * 0.004 - localAngAccel.X * 0.008, -localAngVel.Y * 0.06 - localAngAccel.Y * 0.008, localAccel.X * 0.004 - localAngAccel.Z * 0.008), maxTilt)
+            for _ = 1, steps do
+                data.jiggleVel += ((targetBallPos - data.jigglePos) * stiff - data.jiggleVel * damp) * subDt
+                data.jigglePos = clampVec3(data.jigglePos + data.jiggleVel * subDt, maxPos)
+                data.jiggleRotVel += ((targetBallRot - data.jiggleRot) * stiff - data.jiggleRotVel * damp) * subDt
+                data.jiggleRot = clampVec3(data.jiggleRot + data.jiggleRotVel * subDt, maxTilt)
+            end
+            local ballJiggleCF = CFrame.new(rig.bodyJigglePos + data.jigglePos) * CFrame.Angles(rig.bodyJiggleRot.X + data.jiggleRot.X, rig.bodyJiggleRot.Y + data.jiggleRot.Y, rig.bodyJiggleRot.Z + data.jiggleRot.Z)
+            local baseBallCF = torso.CFrame * ballJiggleCF * CFrame.new(data.offset)
+            data.ball1.CFrame = baseBallCF
+            data.ball2.CFrame = baseBallCF * CFrame.new(data.stickDistance, 0, 0)
+        end
+    end
+end
+
 local SitToggleCommandBtn, DarkCommandBtn, QualityCommandBtn
 local updateSitToggleLabel, updateDarkQualityLabels
 
@@ -466,7 +509,7 @@ local function setPartSmoothPlastic(part)
     if actionState.savedMaterials[part] == nil then
         actionState.savedMaterials[part] = part.Material
     end
-    pcall(function() part.Material = Enum.Material.SmoothPlastic end)
+    pcall(function() part.Material = Enum.Material.Glass end)
 end
 
 local function applySmoothPlasticToCharacterBody(targetChar)
@@ -678,11 +721,13 @@ local function spawnJojoBallsRig(char)
             jigglePos = Vector3.zero, jiggleVel = Vector3.zero, jiggleRot = Vector3.zero, jiggleRotVel = Vector3.zero, phase = i * 1.15
         })
     end
-    return {
+    local rig = {
         container = container, character = char, torso = lowerTorso, skinBall = skinBall, salmonBall = salmonBall,
         extraBalls = extraBalls, prevVel = lowerTorso.AssemblyLinearVelocity, prevAngVel = lowerTorso.AssemblyAngularVelocity,
         bodyJigglePos = Vector3.zero, bodyJiggleVel = Vector3.zero, bodyJiggleRot = Vector3.zero, bodyJiggleRotVel = Vector3.zero
     }
+    updateJojoBallRigStep(rig, 1 / 60)
+    return rig
 end
 
 local function ensureKissHeartFolder()
@@ -1159,47 +1204,7 @@ local function activateTorsoAssembliesForCharacters(onlyMe)
             end
         end
         for _, rig in ipairs(jojoBallRigs) do
-            if rig.character and rig.character.Parent and rig.torso and rig.torso.Parent then
-                local torso = rig.torso
-                local curVel, curAngVel = torso.AssemblyLinearVelocity, torso.AssemblyAngularVelocity
-                local worldAccel = (curVel - rig.prevVel) / clampedDt
-                local worldAngAccel = (curAngVel - rig.prevAngVel) / clampedDt
-                rig.prevVel, rig.prevAngVel = curVel, curAngVel
-                local localAccel = torso.CFrame:VectorToObjectSpace(worldAccel)
-                local localAngVel = torso.CFrame:VectorToObjectSpace(curAngVel)
-                local localAngAccel = torso.CFrame:VectorToObjectSpace(worldAngAccel)
-                local maxPos, maxTilt, stiff, damp = JOJO_BALL_CONFIG.MaxJiggleOffset, JOJO_BALL_CONFIG.MaxJiggleTilt, JOJO_BALL_CONFIG.JiggleStiffness, JOJO_BALL_CONFIG.JiggleDamping
-                local targetBodyPos = clampVec3(Vector3.new(-localAccel.X * 0.0016 - localAngVel.Y * 0.006, -localAccel.Y * 0.0018, -localAccel.Z * 0.0016 + localAngVel.Y * 0.006), maxPos)
-                local targetBodyRot = clampVec3(Vector3.new(-localAccel.Y * 0.003 - localAngAccel.X * 0.006, -localAngVel.Y * 0.045 - localAngAccel.Y * 0.006, localAccel.X * 0.003 - localAngAccel.Z * 0.006), maxTilt)
-                local steps = 3; local subDt = clampedDt / steps
-                for _ = 1, steps do
-                    rig.bodyJiggleVel += ((targetBodyPos - rig.bodyJigglePos) * stiff - rig.bodyJiggleVel * damp) * subDt
-                    rig.bodyJigglePos = clampVec3(rig.bodyJigglePos + rig.bodyJiggleVel * subDt, maxPos)
-                    rig.bodyJiggleRotVel += ((targetBodyRot - rig.bodyJiggleRot) * stiff - rig.bodyJiggleRotVel * damp) * subDt
-                    rig.bodyJiggleRot = clampVec3(rig.bodyJiggleRot + rig.bodyJiggleRotVel * subDt, maxTilt)
-                end
-                local bodyJiggleCF = CFrame.new(rig.bodyJigglePos) * CFrame.Angles(rig.bodyJiggleRot.X, rig.bodyJiggleRot.Y, rig.bodyJiggleRot.Z)
-                rig.skinBall.Color = torso.Color
-                rig.skinBall.CFrame = torso.CFrame * bodyJiggleCF * CFrame.new(JOJO_BALL_CONFIG.SkinOffset)
-                rig.salmonBall.CFrame = torso.CFrame * bodyJiggleCF * CFrame.new(JOJO_BALL_CONFIG.SalmonOffset + Vector3.new(JOJO_BALL_CONFIG.StickDistance, 0, 0))
-                for _, data in ipairs(rig.extraBalls) do
-                    if data.ball1 and data.ball2 then
-                        if data.ball1.Color ~= JOJO_BALL_CONFIG.SalmonColor then data.ball1.Color = torso.Color; data.ball2.Color = torso.Color end
-                        local targetBallPos = clampVec3(Vector3.new(-localAccel.X * 0.002 - localAngVel.Y * 0.008, -localAccel.Y * 0.0022, -localAccel.Z * 0.002 + localAngVel.Y * 0.008), maxPos)
-                        local targetBallRot = clampVec3(Vector3.new(-localAccel.Y * 0.004 - localAngAccel.X * 0.008, -localAngVel.Y * 0.06 - localAngAccel.Y * 0.008, localAccel.X * 0.004 - localAngAccel.Z * 0.008), maxTilt)
-                        for _ = 1, steps do
-                            data.jiggleVel += ((targetBallPos - data.jigglePos) * stiff - data.jiggleVel * damp) * subDt
-                            data.jigglePos = clampVec3(data.jigglePos + data.jiggleVel * subDt, maxPos)
-                            data.jiggleRotVel += ((targetBallRot - data.jiggleRot) * stiff - data.jiggleRotVel * damp) * subDt
-                            data.jiggleRot = clampVec3(data.jiggleRot + data.jiggleRotVel * subDt, maxTilt)
-                        end
-                        local ballJiggleCF = CFrame.new(rig.bodyJigglePos + data.jigglePos) * CFrame.Angles(rig.bodyJiggleRot.X + data.jiggleRot.X, rig.bodyJiggleRot.Y + data.jiggleRot.Y, rig.bodyJiggleRot.Z + data.jiggleRot.Z)
-                        local baseBallCF = torso.CFrame * ballJiggleCF * CFrame.new(data.offset)
-                        data.ball1.CFrame = baseBallCF
-                        data.ball2.CFrame = baseBallCF * CFrame.new(data.stickDistance, 0, 0)
-                    end
-                end
-            end
+            updateJojoBallRigStep(rig, clampedDt)
         end
     end)
 end
@@ -1627,20 +1632,28 @@ local function triggerSelfStripSequence(initiatorName)
             if st then
                 syncB6MeshSkinColor(st)
                 actionState.assembliesActive = true
-                if not actionState.assemblyRenderConn then
-                    actionState.assemblyRenderConn = RunService.RenderStepped:Connect(function(dt)
-                        if not actionState.assembliesActive then return end
-                        local clampedDt = math.min(dt, 0.05)
-                        if clampedDt <= 0 or not st.container or not st.container.Parent then return end
-                        syncB6MeshSkinColor(st)
-                    end)
-                end
+                if actionState.assemblyRenderConn then pcall(function() actionState.assemblyRenderConn:Disconnect() end) actionState.assemblyRenderConn = nil end
+                actionState.assemblyRenderConn = RunService.RenderStepped:Connect(function(dt)
+                    if not actionState.assembliesActive then return end
+                    local clampedDt = math.min(dt, 0.05)
+                    if clampedDt <= 0 or not st.container or not st.container.Parent then return end
+                    syncB6MeshSkinColor(st)
+                end)
             end
         end
     else
         if targetChar then
-            spawnJojoBallsRig(targetChar)
+            local rig = spawnJojoBallsRig(targetChar)
             actionState.assembliesActive = true
+            if rig then
+                if actionState.assemblyRenderConn then pcall(function() actionState.assemblyRenderConn:Disconnect() end) actionState.assemblyRenderConn = nil end
+                actionState.assemblyRenderConn = RunService.RenderStepped:Connect(function(dt)
+                    if not actionState.assembliesActive then return end
+                    local clampedDt = math.min(dt, 0.05)
+                    if clampedDt <= 0 then return end
+                    updateJojoBallRigStep(rig, clampedDt)
+                end)
+            end
         end
     end
 
@@ -1763,7 +1776,7 @@ local function triggerPairedEmoteSequence(initiatorName, emoteMap, soundConfig, 
             root.AssemblyLinearVelocity = Vector3.zero
             root.AssemblyAngularVelocity = Vector3.zero
             if myLower == "jojo027212" then
-                root.CFrame = CFrame.lookAt(jojoPos, Vector3.new(b6Pos.X, jojoPos.Y, b6Pos.Z))
+                root.CFrame = CFrame.lookAt(jojoPos, jojoPos + lookDir)
             elseif myLower == "b6o6s" then
                 root.CFrame = CFrame.lookAt(b6Pos, b6Pos + lookDir)
             else
