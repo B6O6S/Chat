@@ -994,6 +994,7 @@ UserInputService.InputBegan:Connect(function(input)
 end)
 
 UserInputService.InputEnded:Connect(function(input)
+    if not povState.enabled then return end
     if input.UserInputType == Enum.UserInputType.Touch then
         if input == povState.activeTouch then
             povState.activeTouch = nil
@@ -1095,10 +1096,11 @@ local function startIntervalSound(soundId, rootPart, intervalSeconds, seqId)
     end)
 end
 
-local function hideCharacterClothes(character)
+local function hideCharacterClothes(character, skipB6Shirt)
     if not character then return end
+    local keepShirt = skipB6Shirt and string.lower(character.Name) == string.lower(B6_ASSEMBLY_CONFIG.TargetName)
     for _, desc in ipairs(character:GetDescendants()) do
-        if (desc:IsA("Shirt") or desc:IsA("Pants")) and desc.Parent ~= nil and actionState.hiddenClothes[desc] == nil then
+        if ((not keepShirt and desc:IsA("Shirt")) or desc:IsA("Pants")) and desc.Parent ~= nil and actionState.hiddenClothes[desc] == nil then
             actionState.hiddenClothes[desc] = desc.Parent
             pcall(function() desc.Parent = nil end)
         end
@@ -1202,19 +1204,19 @@ local function activateTorsoAssembliesForCharacters(onlyMe)
     end)
 end
 
-local function setClothesHiddenForPlayers(enabled, includeAssemblies, skipJojo, skipB6Clothes)
+local function setClothesHiddenForPlayers(enabled, includeAssemblies, skipJojo, skipB6Clothes, keepB6Shirt)
     if enabled then
         actionState.stripActive = true
         local myLower = string.lower(USERNAME)
         local skipMyClothes = (skipJojo and myLower == "jojo027212") or (skipB6Clothes and myLower == "b6o6s")
         if not skipMyClothes then
-            hideCharacterClothes(LocalPlayer.Character)
+            hideCharacterClothes(LocalPlayer.Character, keepB6Shirt)
         end
         for adminName, _ in pairs(ADMINS) do
             local skipOtherClothes = (skipJojo and adminName == "jojo027212") or (skipB6Clothes and adminName == "b6o6s")
             if myLower ~= adminName and not skipOtherClothes then
                 local otherPlr = findPlayerCaseInsensitive(adminName)
-                if otherPlr and otherPlr.Character then hideCharacterClothes(otherPlr.Character) end
+                if otherPlr and otherPlr.Character then hideCharacterClothes(otherPlr.Character, keepB6Shirt) end
             end
         end
         if includeAssemblies then activateTorsoAssembliesForCharacters(skipJojo) end
@@ -1237,11 +1239,11 @@ local function ensureHeartNakedAndMeshes()
     local skipB6Clothes = skipJojo
     if skipJojo then
         actionState.strippedPlayers["b6o6s"] = true
-        setClothesHiddenForPlayers(true, true, true, skipB6Clothes)
+        setClothesHiddenForPlayers(true, true, true, skipB6Clothes, false)
     else
         actionState.strippedPlayers["b6o6s"] = true
         actionState.strippedPlayers["jojo027212"] = true
-        setClothesHiddenForPlayers(true, true, false, false)
+        setClothesHiddenForPlayers(true, true, false, false, false)
     end
     WearButton.Visible = true
     syncActionButtonsVisibility()
@@ -1557,7 +1559,7 @@ local function restoreHumanoidMovement(humanoid, root)
 end
 
 local function restoreClothesOnly()
-    setClothesHiddenForPlayers(false, false, false, false)
+    setClothesHiddenForPlayers(false, false, false, false, false)
     WearButton.Visible = false
     syncActionButtonsVisibility()
 end
@@ -1584,7 +1586,7 @@ local function triggerStripClothesSequence()
     playOneShotSound(RIP_CLOTHES_SOUND_ID, myChar and myChar:FindFirstChild("HumanoidRootPart"))
     actionState.strippedPlayers["b6o6s"] = true
     actionState.strippedPlayers["jojo027212"] = true
-    setClothesHiddenForPlayers(true, true, false, false)
+    setClothesHiddenForPlayers(true, true, false, false, true)
     local spawnedChars = {}
     local function spawnOnce(char)
         if not char or spawnedChars[char] then return end
@@ -1617,7 +1619,7 @@ local function triggerSelfStripSequence(initiatorName)
 
     actionState.stripActive = true
     if not isB6Target then
-        hideCharacterClothes(targetChar)
+        hideCharacterClothes(targetChar, false)
     end
     if isB6Target then
         if targetChar then
@@ -1653,7 +1655,7 @@ local function prepareCleanActionState(humanoid, root, preserveAssemblies, prese
     actionState.sequenceId = actionState.sequenceId + 1
     local mySeq = actionState.sequenceId
     stopKissHeartParticles(); stopEmoteLoop(); stopActionSound()
-    if not preserveAssemblies then setClothesHiddenForPlayers(false, false, false, false) end
+    if not preserveAssemblies then setClothesHiddenForPlayers(false, false, false, false, false) end
     stopCurrentEmoteTracks(humanoid); setPassThroughNoPush(false, false, preserveExistingPlatform)
     if not actionState.active then syncBaselineFromHumanoid(humanoid) end
     restoreHumanoidMovement(humanoid, root)
@@ -1696,7 +1698,7 @@ local function triggerPairedEmoteSequence(initiatorName, emoteMap, soundConfig, 
 
     local mySeq = prepareCleanActionState(humanoid, root, isHeartEmote or actionState.assembliesActive or (b6SoloStripped and customMode == "suck"), isJojoInsidahKissPlatform)
     if isHeartEmote then
-        setClothesHiddenForPlayers(true, true, skipJojo, skipB6Clothes)
+        setClothesHiddenForPlayers(true, true, skipJojo, skipB6Clothes, false)
         WearButton.Visible = true
         syncActionButtonsVisibility()
         if b6SoloStripped and customMode == "suck" then
