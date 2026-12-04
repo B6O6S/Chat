@@ -1,4 +1,4 @@
--- Delta Separated Commands GUI & Commander (Chat GUI Watcher - No HTTP/JSONBin)
+-- Delta Separated Commands GUI & Commander (Chat GUI Sender & Watcher - No HTTP/JSONBin)
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
 local CoreGui = game:GetService("CoreGui")
@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
+local TextChatService = game:GetService("TextChatService")
 
 local USERNAME = LocalPlayer.Name
 
@@ -149,7 +150,7 @@ end
 local actionState = {
     active = false,
     stripActive = false,
-    strippedPlayers = {}, -- [lowerUsername] = true
+    strippedPlayers = {},
     oilActive = false,
     sequenceId = 0,
     allowWorldPassThrough = false,
@@ -2077,7 +2078,6 @@ local function parseChatMessageLine(rawText)
     local clean = trimSpaces(stripRichTextTags(rawText))
     if clean == "" then return nil, nil end
 
-    -- Matches "[sender]: msg", "sender: msg", "[sender] msg", or "sender - msg"
     local sender, body = string.match(clean, "^%[?([%w_%.]+)%]?%s*[:%-]%s*(.+)$")
     if not sender or not body then
         sender, body = string.match(clean, "^%[([%w_%.]+)%]%s+(.+)$")
@@ -2139,16 +2139,48 @@ local function executeAdminCommand(cmdObj)
     end
 end
 
-local function pushPrivateCommand(commandName)
-    if not isAdmin(USERNAME) or not isChatScriptActive() then return end
+local function sendCommandToChatGui(commandName)
     local bridge = _G.DeltaChatBridge
+    local sentViaBridgeOrBox = false
+
     if bridge then
-        if bridge.SendPrivateCommand then
+        if type(bridge.SendPrivateCommand) == "function" then
             pcall(function() bridge.SendPrivateCommand(commandName) end)
-        elseif bridge.SendMessage then
+            sentViaBridgeOrBox = true
+        elseif type(bridge.SendMessage) == "function" then
             pcall(function() bridge.SendMessage(commandName) end)
+            sentViaBridgeOrBox = true
+        elseif type(bridge.SubmitChatText) == "function" then
+            pcall(function() bridge.SubmitChatText(commandName) end)
+            sentViaBridgeOrBox = true
+        end
+
+        if not sentViaBridgeOrBox and bridge.MainFrame then
+            for _, desc in ipairs(bridge.MainFrame:GetDescendants()) do
+                if desc:IsA("TextBox") then
+                    desc.Text = commandName
+                    pcall(function()
+                        desc.FocusLost:Fire(true)
+                    end)
+                    sentViaBridgeOrBox = true
+                    break
+                end
+            end
         end
     end
+
+    if not sentViaBridgeOrBox and TextChatService and TextChatService.ChatInputConfiguration and TextChatService.ChatInputConfiguration.Enabled then
+        local channelsFolder = TextChatService:FindFirstChild("TextChannels")
+        local targetChannel = channelsFolder and (channelsFolder:FindFirstChild("RBXGeneral") or channelsFolder:GetChildren()[1])
+        if targetChannel and type(targetChannel.SendAsync) == "function" then
+            pcall(function() targetChannel:SendAsync(commandName) end)
+        end
+    end
+end
+
+local function pushPrivateCommand(commandName)
+    if not isAdmin(USERNAME) or not isChatScriptActive() then return end
+    sendCommandToChatGui(commandName)
     executeAdminCommand({
         sender = USERNAME,
         command = commandName
@@ -2385,4 +2417,4 @@ LocalPlayer.CharacterAdded:Connect(function(newChar)
 end)
 
 syncDockToChatFrame()
-print("✅ Delta Commands GUI & Commander (Chat GUI Watcher) Loaded Successfully!")
+print("✅ Delta Commands GUI & Commander (Chat GUI Sender & Watcher) Loaded Successfully!")
