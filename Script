@@ -4,6 +4,8 @@ local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Stats = game:GetService("Stats")
 local ChatService = game:GetService("Chat")
 local LocalizationService = game:GetService("LocalizationService")
 local SoundService = game:GetService("SoundService")
@@ -27,6 +29,41 @@ local ADMINS = {
 }
 
 local JOJO_AH_SOUND_ID = "rbxassetid://90534806417764"
+
+-- FPS & Ping Thresholds
+local GREEN = Color3.fromRGB(0, 235, 110)
+local ORANGE = Color3.fromRGB(255, 130, 0)
+local RED = Color3.fromRGB(255, 55, 70)
+
+local function getFpsColor(fps)
+    if fps >= 50 then
+        return GREEN
+    elseif fps >= 30 then
+        return ORANGE
+    else
+        return RED
+    end
+end
+
+local function getPingColor(ping)
+    if ping <= 145 then
+        return GREEN
+    elseif ping <= 199 then
+        return ORANGE
+    else
+        return RED
+    end
+end
+
+local function getPingMs()
+    local network = Stats:FindFirstChild("Network")
+    local serverStats = network and network:FindFirstChild("ServerStatsItem")
+    local dataPing = serverStats and serverStats:FindFirstChild("Data Ping")
+    if dataPing and dataPing:IsA("StatsItem") then
+        return math.round(dataPing:GetValue())
+    end
+    return math.round(LocalPlayer:GetNetworkPing() * 1000)
+end
 
 local function isAdmin(name)
     if not name then return false end
@@ -71,7 +108,7 @@ local LOCK_SAVE_FILE = "DeltaChat_LockState.json"
 local SETTINGS_SAVE_FILE = "DeltaChat_Settings.json"
 
 local currentSettings = {
-    ScaleFactor = 280,
+    ScaleFactor = 340,
     TextSize = 12,
     Transparency = 0.6,
     ShowRegion = true,
@@ -578,6 +615,52 @@ local TopBarCorner = Instance.new("UICorner")
 TopBarCorner.CornerRadius = UDim.new(0, 6)
 TopBarCorner.Parent = TopBar
 
+-- TopBar Telemetry Side-by-Side: 12-Hour Clock | FPS | Ping
+local TopTimeLabel = Instance.new("TextLabel")
+TopTimeLabel.Name = "TopTimeLabel"
+TopTimeLabel.Size = UDim2.new(0, 50, 1, 0)
+TopTimeLabel.Position = UDim2.new(0, 6, 0, 0)
+TopTimeLabel.BackgroundTransparency = 1
+TopTimeLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+TopTimeLabel.TextSize = 9
+TopTimeLabel.Font = Enum.Font.GothamBold
+TopTimeLabel.TextXAlignment = Enum.TextXAlignment.Left
+TopTimeLabel.TextYAlignment = Enum.TextYAlignment.Center
+TopTimeLabel.Text = "12:00 PM"
+TopTimeLabel.ZIndex = 5
+TopTimeLabel.Parent = TopBar
+applyThinBlackOutline(TopTimeLabel, 1)
+
+local TopFpsLabel = Instance.new("TextLabel")
+TopFpsLabel.Name = "TopFpsLabel"
+TopFpsLabel.Size = UDim2.new(0, 44, 1, 0)
+TopFpsLabel.Position = UDim2.new(0, 58, 0, 0)
+TopFpsLabel.BackgroundTransparency = 1
+TopFpsLabel.TextColor3 = GREEN
+TopFpsLabel.TextSize = 9
+TopFpsLabel.Font = Enum.Font.GothamBold
+TopFpsLabel.TextXAlignment = Enum.TextXAlignment.Left
+TopFpsLabel.TextYAlignment = Enum.TextYAlignment.Center
+TopFpsLabel.Text = "FPS: 60"
+TopFpsLabel.ZIndex = 5
+TopFpsLabel.Parent = TopBar
+applyThinBlackOutline(TopFpsLabel, 1)
+
+local TopPingLabel = Instance.new("TextLabel")
+TopPingLabel.Name = "TopPingLabel"
+TopPingLabel.Size = UDim2.new(0, 54, 1, 0)
+TopPingLabel.Position = UDim2.new(0, 104, 0, 0)
+TopPingLabel.BackgroundTransparency = 1
+TopPingLabel.TextColor3 = GREEN
+TopPingLabel.TextSize = 9
+TopPingLabel.Font = Enum.Font.GothamBold
+TopPingLabel.TextXAlignment = Enum.TextXAlignment.Left
+TopPingLabel.TextYAlignment = Enum.TextYAlignment.Center
+TopPingLabel.Text = "Ping: 0ms"
+TopPingLabel.ZIndex = 5
+TopPingLabel.Parent = TopBar
+applyThinBlackOutline(TopPingLabel, 1)
+
 local SettingsFrame = Instance.new("ScrollingFrame")
 SettingsFrame.Size = UDim2.new(0, 175, 1, 0)
 SettingsFrame.Position = UDim2.new(1, 6, 0, 0)
@@ -704,7 +787,7 @@ local function createSlider(titlePrefix, minVal, maxVal, currentVal, onSlideChan
     end)
 end
 
-createSlider("حجم الشات", 220, 400, currentSettings.ScaleFactor,
+createSlider("حجم الشات", 260, 440, currentSettings.ScaleFactor,
     function(val) currentSettings.ScaleFactor = val end,
     function(val) applyMasterScale(val); saveSettingsFile() end
 )
@@ -767,8 +850,8 @@ end)
 -- TopBar emojis: 🔞, 👤, ⚙️, 🔓 (commands are handled externally by Script #2)
 local HeartButton = Instance.new("TextButton")
 HeartButton.Name = "HeartEmojiButton"
-HeartButton.Size = UDim2.new(0, 26, 0, 26)
-HeartButton.Position = UDim2.new(1, -110, 0, 2)
+HeartButton.Size = UDim2.new(0, 24, 0, 26)
+HeartButton.Position = UDim2.new(1, -104, 0, 2)
 HeartButton.BackgroundTransparency = 1
 HeartButton.Text = "🔞"
 HeartButton.TextSize = 13
@@ -778,8 +861,8 @@ HeartButton.Parent = TopBar
 
 local CommandsButton = Instance.new("TextButton")
 CommandsButton.Name = "UserEmojiButton"
-CommandsButton.Size = UDim2.new(0, 26, 0, 26)
-CommandsButton.Position = UDim2.new(1, -83, 0, 2)
+CommandsButton.Size = UDim2.new(0, 24, 0, 26)
+CommandsButton.Position = UDim2.new(1, -78, 0, 2)
 CommandsButton.BackgroundTransparency = 1
 CommandsButton.Text = "👤"
 CommandsButton.TextSize = 14
@@ -789,8 +872,8 @@ CommandsButton.Parent = TopBar
 
 local SettingsButton = Instance.new("TextButton")
 SettingsButton.Name = "GearEmojiButton"
-SettingsButton.Size = UDim2.new(0, 26, 0, 26)
-SettingsButton.Position = UDim2.new(1, -56, 0, 2)
+SettingsButton.Size = UDim2.new(0, 24, 0, 26)
+SettingsButton.Position = UDim2.new(1, -52, 0, 2)
 SettingsButton.BackgroundTransparency = 1
 SettingsButton.Text = "⚙️"
 SettingsButton.TextSize = 14
@@ -800,8 +883,8 @@ SettingsButton.Parent = TopBar
 
 local LockButton = Instance.new("TextButton")
 LockButton.Name = "LockEmojiButton"
-LockButton.Size = UDim2.new(0, 26, 0, 26)
-LockButton.Position = UDim2.new(1, -29, 0, 2)
+LockButton.Size = UDim2.new(0, 24, 0, 26)
+LockButton.Position = UDim2.new(1, -26, 0, 2)
 LockButton.BackgroundTransparency = 1
 LockButton.Text = isLocked and "🔒" or "🔓"
 LockButton.TextSize = 14
@@ -842,7 +925,7 @@ end)
 
 local DragBar = Instance.new("TextButton")
 DragBar.Name = "TopBarDragStrip"
-DragBar.Size = UDim2.new(1, -112, 1, 0)
+DragBar.Size = UDim2.new(1, -106, 1, 0)
 DragBar.Position = UDim2.new(0, 0, 0, 0)
 DragBar.BackgroundTransparency = 1
 DragBar.Text = ""
@@ -1118,6 +1201,36 @@ end
 SendButton.MouseButton1Click:Connect(triggerSend)
 TextBox.FocusLost:Connect(function(enterPressed)
     if enterPressed then triggerSend() end
+end)
+
+-- TopBar Real-Time Clock, FPS & Ping Updater
+local lastMinute = -1
+local frameCount = 0
+local elapsedTime = 0
+
+RunService.RenderStepped:Connect(function(deltaTime)
+    frameCount += 1
+    elapsedTime += deltaTime
+
+    if elapsedTime >= 0.5 then
+        local currentFps = math.round(frameCount / elapsedTime)
+        frameCount = 0
+        elapsedTime = 0
+
+        TopFpsLabel.Text = string.format("FPS: %d", currentFps)
+        TopFpsLabel.TextColor3 = getFpsColor(currentFps)
+
+        local currentPing = getPingMs()
+        TopPingLabel.Text = string.format("Ping: %dms", currentPing)
+        TopPingLabel.TextColor3 = getPingColor(currentPing)
+    end
+
+    local now = os.date("*t")
+    if now.min ~= lastMinute then
+        lastMinute = now.min
+        local hour12 = tonumber(os.date("%I"))
+        TopTimeLabel.Text = string.format("%d:%s", hour12, os.date("%M %p"))
+    end
 end)
 
 task.spawn(function()
