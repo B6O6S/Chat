@@ -11,12 +11,12 @@ local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
 
 -- Configuration
-local BIN_ID = "6b0ea14b9ae09061bb8e8af6"
-local API_KEY = "$2a$10$hIouh3oqv3K1oD.j5XDZgu9DnrOmiueDP9FuUji2BmjetJKSK1OSm"
+local BIN_ID = "6b04556eac6210605a9e4662"
+local API_KEY = "$2a$10$/Yu4zhzCTHp/jOVKPnBkFuXaOGjdFLyCC3GHMIyFdn9NysamqTQ9q"
 local USERNAME = LocalPlayer.Name
 local USER_ID = LocalPlayer.UserId
 
-local POLL_INTERVAL_OPEN = 1.5
+local POLL_INTERVAL_OPEN = 3.0
 local POLL_INTERVAL_CLOSED = 5.0
 local ANTI_SIT_SYNC_INTERVAL = 0.65
 local MENU_TRANSPARENCY = 0.65
@@ -553,8 +553,12 @@ local function applyTransparencyAndModeVisuals()
 end
 applyTransparencyAndModeVisuals()
 
+local function getAccentColor()
+    return currentSettings.RomanticMode and Color3.fromRGB(255, 105, 180) or (isLocked and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(120, 120, 120))
+end
+
 local UIStroke = Instance.new("UIStroke")
-UIStroke.Color = currentSettings.RomanticMode and Color3.fromRGB(255, 105, 180) or (isLocked and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(120, 120, 120))
+UIStroke.Color = getAccentColor()
 UIStroke.Thickness = 2
 UIStroke.ZIndex = 4
 UIStroke.Parent = MainFrame
@@ -563,8 +567,8 @@ local TopBar = Instance.new("Frame")
 TopBar.Name = "TopBar"
 TopBar.Size = UDim2.new(1, 0, 0, 30)
 TopBar.Position = UDim2.new(0, 0, 0, 0)
-TopBar.BackgroundColor3 = Color3.fromRGB(18, 18, 18)
-TopBar.BackgroundTransparency = 0.35
+TopBar.BackgroundColor3 = UIStroke.Color
+TopBar.BackgroundTransparency = 0.45
 TopBar.BorderSizePixel = 0
 TopBar.Active = true
 TopBar.ZIndex = 4
@@ -594,6 +598,13 @@ local SettingsStroke = Instance.new("UIStroke")
 SettingsStroke.Color = UIStroke.Color
 SettingsStroke.Thickness = 2
 SettingsStroke.Parent = SettingsFrame
+
+local function syncThemeColors()
+    local accent = getAccentColor()
+    UIStroke.Color = accent
+    SettingsStroke.Color = accent
+    TopBar.BackgroundColor3 = accent
+end
 
 local SettingsList = Instance.new("UIListLayout")
 SettingsList.SortOrder = Enum.SortOrder.LayoutOrder
@@ -749,20 +760,18 @@ romanticToggleBtn.MouseButton1Click:Connect(function()
     romanticToggleBtn.Text = "الوضع الرومنسي: " .. (currentSettings.RomanticMode and "ON" or "OFF")
     applyTransparencyAndModeVisuals()
     SettingsFrame.BackgroundTransparency = MENU_TRANSPARENCY
-    local strokeColor = currentSettings.RomanticMode and Color3.fromRGB(255, 105, 180) or (isLocked and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(120, 120, 120))
-    UIStroke.Color = strokeColor
-    SettingsStroke.Color = strokeColor
+    syncThemeColors()
     saveSettingsFile()
 end)
 
--- TopBar emojis: 💓, 👤, ⚙️, 🔓 (commands are handled externally by Script #2)
+-- TopBar emojis: 🔞, 👤, ⚙️, 🔓 (commands are handled externally by Script #2)
 local HeartButton = Instance.new("TextButton")
 HeartButton.Name = "HeartEmojiButton"
 HeartButton.Size = UDim2.new(0, 26, 0, 26)
 HeartButton.Position = UDim2.new(1, -110, 0, 2)
 HeartButton.BackgroundTransparency = 1
-HeartButton.Text = "💓"
-HeartButton.TextSize = 14
+HeartButton.Text = "🔞"
+HeartButton.TextSize = 13
 HeartButton.Active = true
 HeartButton.ZIndex = 5
 HeartButton.Parent = TopBar
@@ -808,9 +817,7 @@ _G.DeltaChatBridge.IsAdmin = isAdmin(USERNAME)
 _G.DeltaChatBridge.Username = USERNAME
 _G.DeltaChatBridge.SendPrivateCommand = sendPrivateCommand
 _G.DeltaChatBridge.GetMenuTransparency = function() return MENU_TRANSPARENCY end
-_G.DeltaChatBridge.GetAccentColor = function()
-    return currentSettings.RomanticMode and Color3.fromRGB(255, 105, 180) or (isLocked and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(120, 120, 120))
-end
+_G.DeltaChatBridge.GetAccentColor = getAccentColor
 
 HeartButton.MouseButton1Click:Connect(function()
     SettingsFrame.Visible = false
@@ -886,9 +893,7 @@ LockButton.MouseButton1Click:Connect(function()
     ToggleButton.Draggable = not isLocked
     ToggleStroke.Color = isLocked and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(120, 120, 120)
     LockButton.Text = isLocked and "🔒" or "🔓"
-    local strokeColor = _G.DeltaChatBridge.GetAccentColor()
-    UIStroke.Color = strokeColor
-    SettingsStroke.Color = strokeColor
+    syncThemeColors()
     if isLocked then
         SettingsFrame.Visible = false
         if _G.DeltaChatBridge and _G.DeltaChatBridge.CloseCommandMenus then
@@ -916,7 +921,7 @@ ChatScroll.Parent = MainFrame
 
 local UIListLayout = Instance.new("UIListLayout")
 UIListLayout.SortOrder = Enum.SortOrder.LayoutOrder
-UIListLayout.Padding = UDim.new(0, 4)
+UIListLayout.Padding = UDim.new(0, 6)
 UIListLayout.Parent = ChatScroll
 
 TextBox = Instance.new("TextBox")
@@ -967,7 +972,8 @@ local function addMessage(sender, text, thumbUrl, regionCode)
     if isHiddenCommandText(text) then return end
 
     local MessageContainer = Instance.new("Frame")
-    MessageContainer.Size = UDim2.new(1, 0, 0, 26)
+    MessageContainer.Size = UDim2.new(1, 0, 0, 24)
+    MessageContainer.AutomaticSize = Enum.AutomaticSize.Y
     MessageContainer.BackgroundTransparency = 1
     MessageContainer.Active = true
     MessageContainer.ZIndex = 3
@@ -975,7 +981,7 @@ local function addMessage(sender, text, thumbUrl, regionCode)
 
     local AvatarIcon = Instance.new("ImageLabel")
     AvatarIcon.Size = UDim2.new(0, 22, 0, 22)
-    AvatarIcon.Position = UDim2.new(0, 0, 0, 2)
+    AvatarIcon.Position = UDim2.new(0, 0, 0, 1)
     AvatarIcon.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
     AvatarIcon.Image = thumbUrl or "rbxassetid://6074251147"
     AvatarIcon.ZIndex = 3
@@ -986,7 +992,8 @@ local function addMessage(sender, text, thumbUrl, regionCode)
     local prefix = currentSettings.ShowRegion and string.format("[%s] [%s]:", flag, sender) or string.format("[%s]:", sender)
 
     local TextLabel = Instance.new("TextLabel")
-    TextLabel.Size = UDim2.new(1, -28, 1, 0)
+    TextLabel.Size = UDim2.new(1, -28, 0, 0)
+    TextLabel.AutomaticSize = Enum.AutomaticSize.Y
     TextLabel.Position = UDim2.new(0, 28, 0, 0)
     TextLabel.BackgroundTransparency = 1
     TextLabel.TextColor3 = Color3.fromRGB(240, 240, 240)
