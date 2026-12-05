@@ -11,11 +11,11 @@ local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
 
 -- Same JSONBin Configuration as Chat Script
-local BIN_ID = "6b131e7e9ae09061bb98467b"
-local API_KEY = "$2a$10$422FQrDGMWarKU6zMaW15.9tNH0u0jbaAnIniAziMhAJ9sVtysmR6"
+local BIN_ID = "6b0ea14b9ae09061bb8e8af6"
+local API_KEY = "$2a$10$hIouh3oqv3K1oD.j5XDZgu9DnrOmiueDP9FuUji2BmjetJKSK1OSm"
 local USERNAME = LocalPlayer.Name
 
-local POLL_INTERVAL_COMMANDER = 3
+local POLL_INTERVAL_COMMANDER = 10
 local ANTI_SIT_SYNC_INTERVAL = 0.65
 local MENU_TRANSPARENCY = 0.65
 
