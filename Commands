@@ -11,8 +11,8 @@ local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
 
 -- Same JSONBin Configuration as Chat Script
-local BIN_ID = "6b0ea14b9ae09061bb8e8af6"
-local API_KEY = "$2a$10$hIouh3oqv3K1oD.j5XDZgu9DnrOmiueDP9FuUji2BmjetJKSK1OSm"
+local BIN_ID = "6b04556eac6210605a9e4662"
+local API_KEY = "$2a$10$/Yu4zhzCTHp/jOVKPnBkFuXaOGjdFLyCC3GHMIyFdn9NysamqTQ9q"
 local USERNAME = LocalPlayer.Name
 
 local POLL_INTERVAL_COMMANDER = 10
@@ -354,8 +354,107 @@ local function updateJojoBallRigStep(rig, _clampedDt)
     end
 end
 
-local SitToggleCommandBtn, DarkCommandBtn, QualityCommandBtn
-local updateSitToggleLabel, updateDarkQualityLabels
+local SitToggleCommandBtn, DarkCommandBtn, QualityCommandBtn, LightToggleCommandBtn
+local updateSitToggleLabel, updateDarkQualityLabels, updateLightToggleLabel
+
+local lightToggleRig = {
+    savedStates = {},
+    lightsDisabled = false,
+    guiCreated = false
+}
+
+local function isLightSource(instance)
+    return instance:IsA("PointLight") or instance:IsA("SpotLight") or instance:IsA("SurfaceLight")
+end
+
+local function disableAllLights()
+    table.clear(lightToggleRig.savedStates)
+    for _, desc in ipairs(Workspace:GetDescendants()) do
+        if isLightSource(desc) then
+            lightToggleRig.savedStates[desc] = desc.Enabled
+            desc.Enabled = false
+        end
+    end
+end
+
+local function restoreLights()
+    for lightObj, wasEnabled in pairs(lightToggleRig.savedStates) do
+        if lightObj and lightObj.Parent then
+            lightObj.Enabled = wasEnabled
+        end
+    end
+    table.clear(lightToggleRig.savedStates)
+end
+
+local function ensureLightToggleGui()
+    local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+    local existingGui = playerGui:FindFirstChild("LightToggleGui")
+    if existingGui and existingGui:FindFirstChild("ToggleLightsButton") then
+        local existingBtn = existingGui:FindFirstChild("ToggleLightsButton")
+        if lightToggleRig.lightsDisabled then
+            existingBtn.Text = "Disable Lights: ON"
+            existingBtn.BackgroundColor3 = Color3.fromRGB(180, 55, 55)
+        else
+            existingBtn.Text = "Disable Lights: OFF"
+            existingBtn.BackgroundColor3 = Color3.fromRGB(35, 39, 46)
+        end
+        return existingGui, existingBtn
+    end
+
+    local screenGui = Instance.new("ScreenGui")
+    screenGui.Name = "LightToggleGui"
+    screenGui.ResetOnSpawn = false
+    screenGui.Parent = playerGui
+
+    local button = Instance.new("TextButton")
+    button.Name = "ToggleLightsButton"
+    button.Size = UDim2.new(0, 180, 0, 44)
+    button.Position = UDim2.new(0, 20, 0.5, -22)
+    button.BackgroundColor3 = lightToggleRig.lightsDisabled and Color3.fromRGB(180, 55, 55) or Color3.fromRGB(35, 39, 46)
+    button.TextColor3 = Color3.fromRGB(255, 255, 255)
+    button.Font = Enum.Font.GothamBold
+    button.TextSize = 14
+    button.Text = lightToggleRig.lightsDisabled and "Disable Lights: ON" or "Disable Lights: OFF"
+    button.Parent = screenGui
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 8)
+    corner.Parent = button
+
+    button.MouseButton1Click:Connect(function()
+        lightToggleRig.lightsDisabled = not lightToggleRig.lightsDisabled
+        if lightToggleRig.lightsDisabled then
+            disableAllLights()
+            button.Text = "Disable Lights: ON"
+            button.BackgroundColor3 = Color3.fromRGB(180, 55, 55)
+        else
+            restoreLights()
+            button.Text = "Disable Lights: OFF"
+            button.BackgroundColor3 = Color3.fromRGB(35, 39, 46)
+        end
+        if updateLightToggleLabel then updateLightToggleLabel() end
+    end)
+
+    return screenGui, button
+end
+
+local function toggleLightToggleGuiCommand()
+    if not isAdmin(USERNAME) or not isChatScriptActive() then return end
+    local _, button = ensureLightToggleGui()
+    lightToggleRig.guiCreated = true
+    lightToggleRig.lightsDisabled = not lightToggleRig.lightsDisabled
+
+    if lightToggleRig.lightsDisabled then
+        disableAllLights()
+        button.Text = "Disable Lights: ON"
+        button.BackgroundColor3 = Color3.fromRGB(180, 55, 55)
+    else
+        restoreLights()
+        button.Text = "Disable Lights: OFF"
+        button.BackgroundColor3 = Color3.fromRGB(35, 39, 46)
+    end
+    if updateLightToggleLabel then updateLightToggleLabel() end
+end
 
 local function applySuperMidnightDark()
     if not actionState.savedDarkLighting then
@@ -2019,7 +2118,7 @@ HeartCommandsFrame.BackgroundTransparency = MENU_TRANSPARENCY
 HeartCommandsFrame.BorderSizePixel = 0
 HeartCommandsFrame.Active = true
 HeartCommandsFrame.Visible = false
-HeartCommandsFrame.CanvasSize = UDim2.new(0, 0, 0, 444)
+HeartCommandsFrame.CanvasSize = UDim2.new(0, 0, 0, 478)
 HeartCommandsFrame.ScrollBarThickness = 2
 HeartCommandsFrame.ZIndex = 25
 HeartCommandsFrame.Parent = CmdScreenGui
@@ -2029,7 +2128,7 @@ local HeartCommandsStroke = Instance.new("UIStroke"); HeartCommandsStroke.Color 
 local HeartCommandsTitle = Instance.new("TextLabel")
 HeartCommandsTitle.Size = UDim2.new(1, 0, 0, 20); HeartCommandsTitle.Position = UDim2.new(0, 0, 0, 4); HeartCommandsTitle.BackgroundTransparency = 1
 HeartCommandsTitle.TextColor3 = Color3.fromRGB(240, 240, 240); HeartCommandsTitle.TextSize = 11; HeartCommandsTitle.Font = Enum.Font.SourceSansBold
-HeartCommandsTitle.Text = "Heart Commands"; HeartCommandsTitle.ZIndex = 26; HeartCommandsTitle.Parent = HeartCommandsFrame
+HeartCommandsTitle.Text = "🔞 Commands"; HeartCommandsTitle.ZIndex = 26; HeartCommandsTitle.Parent = HeartCommandsFrame
 applyOutline(HeartCommandsTitle, 1)
 
 local UNIFIED_CMD_COLOR = Color3.fromRGB(255, 105, 180)
@@ -2076,6 +2175,13 @@ local CreamCommandBtn = createCommandButton(HeartCommandsFrame, "كريمه", 30
 local SuckCommandBtn = createCommandButton(HeartCommandsFrame, "مص", 334)
 local BounceCommandBtn = createCommandButton(HeartCommandsFrame, "نقز", 368)
 local DoggyCommandBtn = createCommandButton(HeartCommandsFrame, "دوقي", 402)
+LightToggleCommandBtn = createCommandButton(HeartCommandsFrame, "طف النور", 436)
+updateLightToggleLabel = function()
+    if LightToggleCommandBtn then
+        LightToggleCommandBtn.Text = lightToggleRig.lightsDisabled and "تشغيل النور" or "طف النور"
+    end
+end
+updateLightToggleLabel()
 
 -- JSONBin Commander Writer & Listener
 local cachedCmdRecord = { messages = {}, adminCommand = nil }
@@ -2142,6 +2248,7 @@ local function executeAdminCommand(cmdObj)
     local c = cmdObj.command
     if c == "Headless!" then task.spawn(triggerHeadlessForBothAdmins)
     elseif c == "AntiSit!" or c == "SitToggle!" then task.spawn(function() setAntiSitEnabled(not actionState.antiSitActive) end)
+    elseif c == "LightToggle!" then task.spawn(toggleLightToggleGuiCommand)
     elseif c == "DarkMode!" then task.spawn(applySuperMidnightDark)
     elseif c == "DarkModeOff!" then task.spawn(disableSuperMidnightDark)
     elseif c == "GoodQuality!" then task.spawn(applyGoodQualityGraphics)
@@ -2218,6 +2325,13 @@ local function syncDockToChatFrame()
     end
 end
 
+local function toggleAdultCommandsMenu()
+    if not isChatScriptActive() then return end
+    syncDockToChatFrame()
+    HeartCommandsFrame.Visible = not HeartCommandsFrame.Visible
+    if HeartCommandsFrame.Visible then CommandsFrame.Visible = false end
+end
+
 _G.DeltaChatBridge = _G.DeltaChatBridge or {}
 _G.DeltaChatBridge.CloseCommandMenus = function()
     CommandsFrame.Visible = false
@@ -2229,12 +2343,8 @@ _G.DeltaChatBridge.OnUserClicked = function()
     CommandsFrame.Visible = not CommandsFrame.Visible
     if CommandsFrame.Visible then HeartCommandsFrame.Visible = false end
 end
-_G.DeltaChatBridge.OnHeartClicked = function()
-    if not isChatScriptActive() then return end
-    syncDockToChatFrame()
-    HeartCommandsFrame.Visible = not HeartCommandsFrame.Visible
-    if HeartCommandsFrame.Visible then CommandsFrame.Visible = false end
-end
+_G.DeltaChatBridge.OnAdultMenuClicked = toggleAdultCommandsMenu
+_G.DeltaChatBridge.OnHeartClicked = toggleAdultCommandsMenu
 _G.DeltaChatBridge.OnLockChanged = function(locked)
     if locked or not isChatScriptActive() then
         CommandsFrame.Visible = false
@@ -2315,6 +2425,11 @@ DoggyCommandBtn.MouseButton1Click:Connect(function()
     if not isChatScriptActive() then return end
     HeartCommandsFrame.Visible = false
     if canRunHeartCommand("Doggy!") then pushPrivateCommand("Doggy!") end
+end)
+LightToggleCommandBtn.MouseButton1Click:Connect(function()
+    if not isChatScriptActive() then return end
+    HeartCommandsFrame.Visible = false
+    pushPrivateCommand("LightToggle!")
 end)
 
 LocalPlayer.CharacterAdded:Connect(function(newChar)
