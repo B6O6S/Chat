@@ -13,8 +13,8 @@ local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
 
 -- Configuration
-local BIN_ID = "6b04556eac6210605a9e4662"
-local API_KEY = "$2a$10$/Yu4zhzCTHp/jOVKPnBkFuXaOGjdFLyCC3GHMIyFdn9NysamqTQ9q"
+local BIN_ID = "6b041105ffd5d16053d750ed"
+local API_KEY = "$2a$10$6bkF.uKKzylbHJYBIiMHte.YHFcrAaU6lyz4PgBAYRN6NibVZ5vzm"
 local USERNAME = LocalPlayer.Name
 local USER_ID = LocalPlayer.UserId
 
@@ -141,6 +141,8 @@ end
 local lastShownMessageId = nil
 local isInitialLoad = true
 local unreadCount = 0
+local confirmedBubbleMessageIds = {}
+local confirmedBubbleOrder = {}
 
 if CoreGui:FindFirstChild("DeltaChatGui") then
     CoreGui.DeltaChatGui:Destroy()
@@ -388,7 +390,7 @@ local function showPlayerChatBubble(playerName, text)
     end)
 end
 
--- Shared JSONBin Client
+-- Shared JSONBin Client (Non-blocking spam queue)
 local cachedBinRecord = { messages = {}, adminCommand = nil }
 local writeQueue = {}
 local isProcessingQueue = false
@@ -444,7 +446,9 @@ local function enqueueBinMutation(mutateFn, onComplete)
                     wroteOk = putOk == true
                 end
             end)
-            if wroteOk and entry.onComplete then pcall(entry.onComplete) end
+            if wroteOk and entry.onComplete then
+                task.spawn(entry.onComplete)
+            end
         end
         isProcessingQueue = false
     end)
@@ -1051,6 +1055,19 @@ local function isHiddenCommandText(text)
     return text == "1/#;" or text == "Hug!" or text == "Bring!" or text == "Kiss!" or text == "KissHug!" or text == "Stomp!" or text == "Slap!" or text == "RomanticDance!" or text == "Yummy!" or text == "Lick!" or text == "Strip!" or text == "Oil!" or text == "Cream!" or text == "Suck!" or text == "Bounce!" or text == "Unstrip!" or text == "Stop!" or text == "Headless!" or text == "AntiSit!" or text == "SitToggle!" or text == "DarkMode!" or text == "DarkModeOff!" or text == "GoodQuality!" or text == "GoodQualityOff!"
 end
 
+local function markBubbleShown(msgKey)
+    if confirmedBubbleMessageIds[msgKey] then
+        return false
+    end
+    confirmedBubbleMessageIds[msgKey] = true
+    table.insert(confirmedBubbleOrder, msgKey)
+    while #confirmedBubbleOrder > 200 do
+        local oldest = table.remove(confirmedBubbleOrder, 1)
+        confirmedBubbleMessageIds[oldest] = nil
+    end
+    return true
+end
+
 local function addMessage(sender, text, thumbUrl, regionCode)
     if isHiddenCommandText(text) then return end
 
@@ -1107,26 +1124,32 @@ local function fetchMessages()
 
         if #messages > 0 then
             local latestMsg = messages[#messages]
-            local latestMsgId = latestMsg.user .. "_" .. latestMsg.text .. "_" .. #messages
+            local latestMsgId = tostring(latestMsg.msgId or "") .. "_" .. tostring(latestMsg.user or "") .. "_" .. tostring(latestMsg.text or "") .. "_" .. tostring(#messages)
             if isInitialLoad then
+                for i, msg in ipairs(messages) do
+                    local existingKey = tostring(msg.msgId or "") .. "_" .. tostring(msg.user or "") .. "_" .. tostring(msg.text or "") .. "_" .. tostring(i)
+                    markBubbleShown(existingKey)
+                end
                 lastShownMessageId = latestMsgId
                 isInitialLoad = false
-            elseif latestMsgId ~= lastShownMessageId and not isHiddenCommandText(latestMsg.text) then
-                lastShownMessageId = latestMsgId
-                if latestMsg.user and string.lower(latestMsg.user) == "jojo027212" then
-                    local trimmed = string.gsub(latestMsg.text or "", "^%s*(.-)%s*$", "%1")
-                    if trimmed == "اه" or trimmed == "آه" then
-                        local jojoPlr = findPlayerCaseInsensitive("jojo027212")
-                        local jojoRoot = jojoPlr and jojoPlr.Character and jojoPlr.Character:FindFirstChild("HumanoidRootPart")
-                        playOneShotSound(JOJO_AH_SOUND_ID, jojoRoot)
+            else
+                if not isHiddenCommandText(latestMsg.text) and markBubbleShown(latestMsgId) then
+                    if latestMsg.user and string.lower(latestMsg.user) == "jojo027212" then
+                        local trimmed = string.gsub(latestMsg.text or "", "^%s*(.-)%s*$", "%1")
+                        if trimmed == "اه" or trimmed == "آه" then
+                            local jojoPlr = findPlayerCaseInsensitive("jojo027212")
+                            local jojoRoot = jojoPlr and jojoPlr.Character and jojoPlr.Character:FindFirstChild("HumanoidRootPart")
+                            playOneShotSound(JOJO_AH_SOUND_ID, jojoRoot)
+                        end
                     end
+                    if not MainFrame.Visible and latestMsg.user ~= USERNAME then
+                        unreadCount = unreadCount + 1
+                        UnreadBadge.Text = tostring(unreadCount)
+                        UnreadBadge.Visible = true
+                    end
+                    showPlayerChatBubble(latestMsg.user, latestMsg.text)
                 end
-                if not MainFrame.Visible and latestMsg.user ~= USERNAME then
-                    unreadCount = unreadCount + 1
-                    UnreadBadge.Text = tostring(unreadCount)
-                    UnreadBadge.Visible = true
-                end
-                showPlayerChatBubble(latestMsg.user, latestMsg.text)
+                lastShownMessageId = latestMsgId
             end
         else
             isInitialLoad = false
@@ -1140,9 +1163,7 @@ ToggleButton.MouseButton1Click:Connect(function()
         unreadCount = 0
         UnreadBadge.Text = "0"
         UnreadBadge.Visible = false
-        if not isProcessingQueue and #writeQueue == 0 then
-            task.spawn(function() pcall(fetchMessages) end)
-        end
+        task.spawn(function() pcall(fetchMessages) end)
     end
 end)
 
@@ -1174,10 +1195,12 @@ local function sendMessage(text)
         return
     end
 
+    local msgId = tostring(os.clock()) .. "_" .. tostring(math.random(100000, 999999))
     enqueueBinMutation(function(record)
         local messages = {}
         for i, m in ipairs(record.messages or {}) do messages[i] = m end
         table.insert(messages, {
+            msgId = msgId,
             user = USERNAME,
             text = text,
             thumb = MY_THUMBNAIL,
@@ -1194,7 +1217,9 @@ local function triggerSend()
     local txt = TextBox.Text
     if txt ~= "" then
         TextBox.Text = ""
-        sendMessage(txt)
+        task.spawn(function()
+            pcall(sendMessage, txt)
+        end)
     end
 end
 
@@ -1244,7 +1269,7 @@ task.spawn(function()
     fetchMessages()
     while true do
         local shouldPoll = MainFrame.Visible or isAdmin(USERNAME)
-        if shouldPoll and not isProcessingQueue and #writeQueue == 0 then
+        if shouldPoll then
             pcall(fetchMessages)
         end
         task.wait(MainFrame.Visible and POLL_INTERVAL_OPEN or POLL_INTERVAL_CLOSED)
