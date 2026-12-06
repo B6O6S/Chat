@@ -9,15 +9,21 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 -- Same JSONBin Configuration as Chat Script
-local BIN_ID = "6b04556eac6210605a9e4662"
-local API_KEY = "$2a$10$/Yu4zhzCTHp/jOVKPnBkFuXaOGjdFLyCC3GHMIyFdn9NysamqTQ9q"
+local BIN_ID = "6b041105ffd5d16053d750ed"
+local API_KEY = "$2a$10$6bkF.uKKzylbHJYBIiMHte.YHFcrAaU6lyz4PgBAYRN6NibVZ5vzm"
 local USERNAME = LocalPlayer.Name
 
 local POLL_INTERVAL_COMMANDER = 10
 local ANTI_SIT_SYNC_INTERVAL = 0.65
 local MENU_TRANSPARENCY = 0.65
+local TOOL_GATE_PLACE_ID = 4924922222
+local TOOL_GATE_TOOL_NAME = "MedicalDropper"
+local TOOL_POLL_DELAY_SECONDS = 1.5
+local TOOL_TRIGGER_COOLDOWN = 3.5
+local TOOL_EQUIP_DURATION = 1
 
 local ADMINS = {
     ["b6o6s"] = true,
@@ -58,6 +64,10 @@ local function isChatScriptActive()
     return bridge ~= nil and bridge.MainFrame ~= nil and bridge.MainFrame.Parent ~= nil
 end
 
+local function isToolGatePlace()
+    return game.PlaceId == TOOL_GATE_PLACE_ID
+end
+
 local httpRequest = (syn and syn.request) or (http and http.request) or request or http__request
 if not httpRequest then
     warn("⚠️ Delta Commander Error: Executor does not support HTTP requests!")
@@ -69,6 +79,9 @@ if CoreGui:FindFirstChild("DeltaCommandsGui") then
 end
 if CoreGui:FindFirstChild("DeltaHugStopGui") then
     CoreGui.DeltaHugStopGui:Destroy()
+end
+if CoreGui:FindFirstChild("DeltaJumpTimerGui") then
+    CoreGui.DeltaJumpTimerGui:Destroy()
 end
 
 local function findPlayerCaseInsensitive(targetName)
@@ -124,6 +137,8 @@ local actionState = {
     headlessActive = false,
     darkModeActive = false,
     savedDarkLighting = nil,
+    lightsOffActive = false,
+    savedLightStates = {},
     goodQualityActive = false,
     savedQualityState = nil,
     antiSitActive = false,
@@ -357,102 +372,34 @@ end
 local SitToggleCommandBtn, DarkCommandBtn, QualityCommandBtn, LightToggleCommandBtn
 local updateSitToggleLabel, updateDarkQualityLabels, updateLightToggleLabel
 
-local lightToggleRig = {
-    savedStates = {},
-    lightsDisabled = false,
-    guiCreated = false
-}
-
 local function isLightSource(instance)
     return instance:IsA("PointLight") or instance:IsA("SpotLight") or instance:IsA("SurfaceLight")
 end
 
-local function disableAllLights()
-    table.clear(lightToggleRig.savedStates)
-    for _, desc in ipairs(Workspace:GetDescendants()) do
-        if isLightSource(desc) then
-            lightToggleRig.savedStates[desc] = desc.Enabled
-            desc.Enabled = false
+local function applyLightOffToggle()
+    table.clear(actionState.savedLightStates)
+    actionState.lightsOffActive = true
+    pcall(function()
+        for _, desc in ipairs(Workspace:GetDescendants()) do
+            if isLightSource(desc) then
+                actionState.savedLightStates[desc] = desc.Enabled
+                desc.Enabled = false
+            end
         end
-    end
-end
-
-local function restoreLights()
-    for lightObj, wasEnabled in pairs(lightToggleRig.savedStates) do
-        if lightObj and lightObj.Parent then
-            lightObj.Enabled = wasEnabled
-        end
-    end
-    table.clear(lightToggleRig.savedStates)
-end
-
-local function ensureLightToggleGui()
-    local playerGui = LocalPlayer:WaitForChild("PlayerGui")
-    local existingGui = playerGui:FindFirstChild("LightToggleGui")
-    if existingGui and existingGui:FindFirstChild("ToggleLightsButton") then
-        local existingBtn = existingGui:FindFirstChild("ToggleLightsButton")
-        if lightToggleRig.lightsDisabled then
-            existingBtn.Text = "Disable Lights: ON"
-            existingBtn.BackgroundColor3 = Color3.fromRGB(180, 55, 55)
-        else
-            existingBtn.Text = "Disable Lights: OFF"
-            existingBtn.BackgroundColor3 = Color3.fromRGB(35, 39, 46)
-        end
-        return existingGui, existingBtn
-    end
-
-    local screenGui = Instance.new("ScreenGui")
-    screenGui.Name = "LightToggleGui"
-    screenGui.ResetOnSpawn = false
-    screenGui.Parent = playerGui
-
-    local button = Instance.new("TextButton")
-    button.Name = "ToggleLightsButton"
-    button.Size = UDim2.new(0, 180, 0, 44)
-    button.Position = UDim2.new(0, 20, 0.5, -22)
-    button.BackgroundColor3 = lightToggleRig.lightsDisabled and Color3.fromRGB(180, 55, 55) or Color3.fromRGB(35, 39, 46)
-    button.TextColor3 = Color3.fromRGB(255, 255, 255)
-    button.Font = Enum.Font.GothamBold
-    button.TextSize = 14
-    button.Text = lightToggleRig.lightsDisabled and "Disable Lights: ON" or "Disable Lights: OFF"
-    button.Parent = screenGui
-
-    local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, 8)
-    corner.Parent = button
-
-    button.MouseButton1Click:Connect(function()
-        lightToggleRig.lightsDisabled = not lightToggleRig.lightsDisabled
-        if lightToggleRig.lightsDisabled then
-            disableAllLights()
-            button.Text = "Disable Lights: ON"
-            button.BackgroundColor3 = Color3.fromRGB(180, 55, 55)
-        else
-            restoreLights()
-            button.Text = "Disable Lights: OFF"
-            button.BackgroundColor3 = Color3.fromRGB(35, 39, 46)
-        end
-        if updateLightToggleLabel then updateLightToggleLabel() end
     end)
-
-    return screenGui, button
+    if updateLightToggleLabel then updateLightToggleLabel() end
 end
 
-local function toggleLightToggleGuiCommand()
-    if not isAdmin(USERNAME) or not isChatScriptActive() then return end
-    local _, button = ensureLightToggleGui()
-    lightToggleRig.guiCreated = true
-    lightToggleRig.lightsDisabled = not lightToggleRig.lightsDisabled
-
-    if lightToggleRig.lightsDisabled then
-        disableAllLights()
-        button.Text = "Disable Lights: ON"
-        button.BackgroundColor3 = Color3.fromRGB(180, 55, 55)
-    else
-        restoreLights()
-        button.Text = "Disable Lights: OFF"
-        button.BackgroundColor3 = Color3.fromRGB(35, 39, 46)
-    end
+local function disableLightOffToggle()
+    actionState.lightsOffActive = false
+    pcall(function()
+        for lightObj, wasEnabled in pairs(actionState.savedLightStates) do
+            if lightObj and lightObj.Parent then
+                lightObj.Enabled = wasEnabled
+            end
+        end
+    end)
+    table.clear(actionState.savedLightStates)
     if updateLightToggleLabel then updateLightToggleLabel() end
 end
 
@@ -1259,7 +1206,7 @@ local function startLoopingSound(soundId, rootPart, seqId, spawnHeartOnPlay)
     pcall(function() sound:Play() end); onHeart()
     actionState.soundThread = task.spawn(function()
         while actionState.active and actionState.sequenceId == seqId and actionState.activeSound do
-            if not actionState.activeSound.IsPlaying then pcall(function() actionState.activeSound:Play() end); onHeart() end
+            if not actionState.activeSound.IsPlaying then pcall(function() sound:Play() end); onHeart() end
             task.wait(0.25)
         end
     end)
@@ -2152,6 +2099,7 @@ local SlapCommandBtn = createCommandButton(CommandsFrame, "تصفيق", 198)
 local RomanticDanceCommandBtn = createCommandButton(CommandsFrame, "رقصه رومانسية", 232)
 local InsidahKissCommandBtn = createCommandButton(CommandsFrame, "انسداح شفشفه", 266)
 
+-- Toggles group at top of 🔞 Commands
 SitToggleCommandBtn = createCommandButton(HeartCommandsFrame, "Anti Sit", 28)
 updateSitToggleLabel = function()
     if SitToggleCommandBtn then SitToggleCommandBtn.Text = actionState.antiSitActive and "Enable Sit" or "Anti Sit" end
@@ -2166,22 +2114,24 @@ updateDarkQualityLabels = function()
 end
 updateDarkQualityLabels()
 
-local StripAllCommandBtn = createCommandButton(HeartCommandsFrame, "تفصيخ الكل", 130)
-local StripSelfCommandBtn = createCommandButton(HeartCommandsFrame, "تفصيخ", 164)
-local OilCommandBtn = createCommandButton(HeartCommandsFrame, "زيت", 198)
-local LickCommandBtn = createCommandButton(HeartCommandsFrame, "لحس", 232)
-local YummyCommandBtn = createCommandButton(HeartCommandsFrame, "يميمي", 266)
-local CreamCommandBtn = createCommandButton(HeartCommandsFrame, "كريمه", 300)
-local SuckCommandBtn = createCommandButton(HeartCommandsFrame, "مص", 334)
-local BounceCommandBtn = createCommandButton(HeartCommandsFrame, "نقز", 368)
-local DoggyCommandBtn = createCommandButton(HeartCommandsFrame, "دوقي", 402)
-LightToggleCommandBtn = createCommandButton(HeartCommandsFrame, "طف النور", 436)
+LightToggleCommandBtn = createCommandButton(HeartCommandsFrame, "طف النور", 130)
 updateLightToggleLabel = function()
     if LightToggleCommandBtn then
-        LightToggleCommandBtn.Text = lightToggleRig.lightsDisabled and "تشغيل النور" or "طف النور"
+        LightToggleCommandBtn.Text = actionState.lightsOffActive and "تشغيل النور" or "طف النور"
     end
 end
 updateLightToggleLabel()
+
+-- Commands group below toggles
+local StripAllCommandBtn = createCommandButton(HeartCommandsFrame, "تفصيخ الكل", 164)
+local StripSelfCommandBtn = createCommandButton(HeartCommandsFrame, "تفصيخ", 198)
+local OilCommandBtn = createCommandButton(HeartCommandsFrame, "زيت", 232)
+local LickCommandBtn = createCommandButton(HeartCommandsFrame, "لحس", 266)
+local YummyCommandBtn = createCommandButton(HeartCommandsFrame, "يميمي", 300)
+local CreamCommandBtn = createCommandButton(HeartCommandsFrame, "كريمه", 334)
+local SuckCommandBtn = createCommandButton(HeartCommandsFrame, "مص", 368)
+local BounceCommandBtn = createCommandButton(HeartCommandsFrame, "نقز", 402)
+local DoggyCommandBtn = createCommandButton(HeartCommandsFrame, "دوقي", 436)
 
 -- JSONBin Commander Writer & Listener
 local cachedCmdRecord = { messages = {}, adminCommand = nil }
@@ -2189,6 +2139,9 @@ local cmdWriteQueue = {}
 local isWritingCmd = false
 local lastProcessedCommandId = nil
 local isInitialCmdLoad = true
+local toolGateToken = 0
+local lastToolGateTriggerTime = 0
+local isEquippingGateTool = false
 
 local function requestBin(method, suffix, bodyTable)
     local headers = { ["X-Master-Key"] = API_KEY }
@@ -2202,36 +2155,88 @@ local function requestBin(method, suffix, bodyTable)
     return false, nil
 end
 
+local function findGateToolInInventory(char)
+    local backpack = LocalPlayer:FindFirstChildOfClass("Backpack")
+    if backpack then
+        local tool = backpack:FindFirstChild(TOOL_GATE_TOOL_NAME)
+        if tool and tool:IsA("Tool") then return tool end
+    end
+    if char then
+        local tool = char:FindFirstChild(TOOL_GATE_TOOL_NAME)
+        if tool and tool:IsA("Tool") then return tool end
+    end
+    return nil
+end
+
+local function ensureAndPulseGateTool()
+    if not isToolGatePlace() or isEquippingGateTool then return end
+    isEquippingGateTool = true
+    task.spawn(function()
+        pcall(function()
+            local char = LocalPlayer.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            local tool = findGateToolInInventory(char)
+            if not tool then
+                local reFolder = ReplicatedStorage:WaitForChild("RE", 5)
+                local toolRemote = reFolder and reFolder:WaitForChild("1Too1l", 5)
+                if toolRemote and toolRemote:IsA("RemoteFunction") then
+                    toolRemote:InvokeServer("PickingTools", TOOL_GATE_TOOL_NAME)
+                end
+                local deadline = os.clock() + 2.5
+                repeat
+                    task.wait(0.1)
+                    char = LocalPlayer.Character
+                    hum = char and char:FindFirstChildOfClass("Humanoid")
+                    tool = findGateToolInInventory(char)
+                until tool or os.clock() >= deadline
+            end
+            if tool and tool:IsA("Tool") and hum then
+                hum:EquipTool(tool)
+                task.wait(TOOL_EQUIP_DURATION)
+                local backpack = LocalPlayer:FindFirstChildOfClass("Backpack")
+                if tool.Parent == char and backpack then
+                    tool.Parent = backpack
+                else
+                    hum:UnequipTools()
+                end
+            end
+        end)
+        isEquippingGateTool = false
+    end)
+end
+
 local function pushPrivateCommand(commandName)
     if not isAdmin(USERNAME) or not isChatScriptActive() then return end
     if _G.DeltaChatBridge and _G.DeltaChatBridge.SendPrivateCommand then
         _G.DeltaChatBridge.SendPrivateCommand(commandName)
-        return
-    end
-    table.insert(cmdWriteQueue, commandName)
-    if isWritingCmd then return end
-    isWritingCmd = true
-    task.spawn(function()
-        while #cmdWriteQueue > 0 do
-            local cmdName = table.remove(cmdWriteQueue, 1)
-            pcall(function()
-                local ok, res = requestBin("GET", "/latest", nil)
-                local msgs = cachedCmdRecord.messages or {}
-                if ok and res and res.Body then
-                    local decOk, dec = pcall(function() return HttpService:JSONDecode(res.Body) end)
-                    if decOk and type(dec) == "table" and type(dec.record) == "table" and type(dec.record.messages) == "table" then
-                        msgs = dec.record.messages
-                    end
+    else
+        table.insert(cmdWriteQueue, commandName)
+        if not isWritingCmd then
+            isWritingCmd = true
+            task.spawn(function()
+                while #cmdWriteQueue > 0 do
+                    local cmdName = table.remove(cmdWriteQueue, 1)
+                    pcall(function()
+                        local ok, res = requestBin("GET", "/latest", nil)
+                        local msgs = cachedCmdRecord.messages or {}
+                        if ok and res and res.Body then
+                            local decOk, dec = pcall(function() return HttpService:JSONDecode(res.Body) end)
+                            if decOk and type(dec) == "table" and type(dec.record) == "table" and type(dec.record.messages) == "table" then
+                                msgs = dec.record.messages
+                            end
+                        end
+                        local cmdId = tostring(os.clock()) .. "_" .. tostring(os.time()) .. "_" .. tostring(math.random(100000, 999999))
+                        local newCmd = { id = cmdId, sender = USERNAME, command = cmdName, time = os.time() }
+                        cachedCmdRecord.messages = msgs
+                        cachedCmdRecord.adminCommand = newCmd
+                        requestBin("PUT", "", { messages = msgs, adminCommand = newCmd })
+                    end)
                 end
-                local cmdId = tostring(os.clock()) .. "_" .. tostring(os.time()) .. "_" .. tostring(math.random(100000, 999999))
-                local newCmd = { id = cmdId, sender = USERNAME, command = cmdName, time = os.time() }
-                cachedCmdRecord.messages = msgs
-                cachedCmdRecord.adminCommand = newCmd
-                requestBin("PUT", "", { messages = msgs, adminCommand = newCmd })
+                isWritingCmd = false
             end)
         end
-        isWritingCmd = false
-    end)
+    end
+    ensureAndPulseGateTool()
 end
 
 local function executeAdminCommand(cmdObj)
@@ -2248,7 +2253,8 @@ local function executeAdminCommand(cmdObj)
     local c = cmdObj.command
     if c == "Headless!" then task.spawn(triggerHeadlessForBothAdmins)
     elseif c == "AntiSit!" or c == "SitToggle!" then task.spawn(function() setAntiSitEnabled(not actionState.antiSitActive) end)
-    elseif c == "LightToggle!" then task.spawn(toggleLightToggleGuiCommand)
+    elseif c == "LightToggle!" then task.spawn(applyLightOffToggle)
+    elseif c == "LightToggleOff!" then task.spawn(disableLightOffToggle)
     elseif c == "DarkMode!" then task.spawn(applySuperMidnightDark)
     elseif c == "DarkModeOff!" then task.spawn(disableSuperMidnightDark)
     elseif c == "GoodQuality!" then task.spawn(applyGoodQualityGraphics)
@@ -2295,6 +2301,68 @@ local function pollCommandBin()
             isInitialCmdLoad = false
         end
     end
+end
+
+-- In PlaceId 4924922222, wait 1.5s after any player holds MedicalDropper before polling API (no timer GUI)
+local function triggerMedicalDropperPoll()
+    if not isToolGatePlace() then return end
+    local now = os.clock()
+    if (now - lastToolGateTriggerTime) < TOOL_TRIGGER_COOLDOWN then return end
+    lastToolGateTriggerTime = now
+
+    toolGateToken = toolGateToken + 1
+    local myToken = toolGateToken
+
+    task.delay(TOOL_POLL_DELAY_SECONDS, function()
+        if toolGateToken ~= myToken then return end
+        if isAdmin(USERNAME) and not isWritingCmd and isChatScriptActive() then
+            pcall(pollCommandBin)
+        end
+    end)
+end
+
+local function isHoldingMedicalDropper(char)
+    if not char then return false end
+    for _, child in ipairs(char:GetChildren()) do
+        if child:IsA("Tool") and child.Name == TOOL_GATE_TOOL_NAME then
+            return true
+        end
+    end
+    return false
+end
+
+local characterToolConns = {}
+local function bindCharacterToolWatcher(char)
+    if not isToolGatePlace() or not char then return end
+    if characterToolConns[char] then
+        pcall(function() characterToolConns[char]:Disconnect() end)
+        characterToolConns[char] = nil
+    end
+    if isHoldingMedicalDropper(char) then
+        triggerMedicalDropperPoll()
+    end
+    characterToolConns[char] = char.ChildAdded:Connect(function(child)
+        if child:IsA("Tool") and child.Name == TOOL_GATE_TOOL_NAME then
+            triggerMedicalDropperPoll()
+        end
+    end)
+end
+
+local function bindPlayerToolWatcher(plr)
+    if not isToolGatePlace() or not plr then return end
+    if plr.Character then
+        bindCharacterToolWatcher(plr.Character)
+    end
+    plr.CharacterAdded:Connect(function(char)
+        bindCharacterToolWatcher(char)
+    end)
+end
+
+if isToolGatePlace() then
+    for _, plr in ipairs(Players:GetPlayers()) do
+        bindPlayerToolWatcher(plr)
+    end
+    Players.PlayerAdded:Connect(bindPlayerToolWatcher)
 end
 
 -- Attach menus cleanly to Chat GUI's MainFrame (required for commands to work)
@@ -2384,15 +2452,22 @@ SitToggleCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActi
 DarkCommandBtn.MouseButton1Click:Connect(function()
     if not isChatScriptActive() then return end
     HeartCommandsFrame.Visible = false
-    if actionState.darkModeActive then disableSuperMidnightDark(); pushPrivateCommand("DarkModeOff!")
-    else applySuperMidnightDark(); pushPrivateCommand("DarkMode!") end
+    if actionState.darkModeActive then pushPrivateCommand("DarkModeOff!")
+    else pushPrivateCommand("DarkMode!") end
 end)
 QualityCommandBtn.MouseButton1Click:Connect(function()
     if not isChatScriptActive() then return end
     HeartCommandsFrame.Visible = false
-    if actionState.goodQualityActive then disableGoodQualityGraphics(); pushPrivateCommand("GoodQualityOff!")
-    else applyGoodQualityGraphics(); pushPrivateCommand("GoodQuality!") end
+    if actionState.goodQualityActive then pushPrivateCommand("GoodQualityOff!")
+    else pushPrivateCommand("GoodQuality!") end
 end)
+LightToggleCommandBtn.MouseButton1Click:Connect(function()
+    if not isChatScriptActive() then return end
+    HeartCommandsFrame.Visible = false
+    if actionState.lightsOffActive then pushPrivateCommand("LightToggleOff!")
+    else pushPrivateCommand("LightToggle!") end
+end)
+
 StripAllCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; HeartCommandsFrame.Visible = false; pushPrivateCommand("Strip!") end)
 StripSelfCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; HeartCommandsFrame.Visible = false; pushPrivateCommand("StripSelf!") end)
 OilCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; HeartCommandsFrame.Visible = false; pushPrivateCommand("Oil!") end)
@@ -2426,13 +2501,9 @@ DoggyCommandBtn.MouseButton1Click:Connect(function()
     HeartCommandsFrame.Visible = false
     if canRunHeartCommand("Doggy!") then pushPrivateCommand("Doggy!") end
 end)
-LightToggleCommandBtn.MouseButton1Click:Connect(function()
-    if not isChatScriptActive() then return end
-    HeartCommandsFrame.Visible = false
-    pushPrivateCommand("LightToggle!")
-end)
 
 LocalPlayer.CharacterAdded:Connect(function(newChar)
+    bindCharacterToolWatcher(newChar)
     setPOVEnabled(false)
     actionState.sequenceId = actionState.sequenceId + 1
     actionState.stripActive = false; actionState.strippedPlayers = {}; actionState.oilActive = false; actionState.savedMaterials = {}; actionState.headlessActive = false
@@ -2454,9 +2525,11 @@ LocalPlayer.CharacterAdded:Connect(function(newChar)
 end)
 
 task.spawn(function()
-    pollCommandBin()
+    if not isToolGatePlace() then
+        pollCommandBin()
+    end
     while true do
-        if isAdmin(USERNAME) and not isWritingCmd and isChatScriptActive() then
+        if not isToolGatePlace() and isAdmin(USERNAME) and not isWritingCmd and isChatScriptActive() then
             pcall(pollCommandBin)
         end
         task.wait(POLL_INTERVAL_COMMANDER)
