@@ -12,8 +12,8 @@ local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 -- Same JSONBin Configuration as Chat Script
-local BIN_ID = "6b041105ffd5d16053d750ed"
-local API_KEY = "$2a$10$6bkF.uKKzylbHJYBIiMHte.YHFcrAaU6lyz4PgBAYRN6NibVZ5vzm"
+local BIN_ID = "6b17e2e79ae09061bb9fcfd1"
+local API_KEY = "$2a$10$M/n8ZZeW.Oi3UFnpqRaCwuv..T1peyzjGqX77kC1rLBT0hKM3f9.e"
 local USERNAME = LocalPlayer.Name
 
 local POLL_INTERVAL_COMMANDER = 10
