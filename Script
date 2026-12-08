@@ -13,8 +13,8 @@ local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
 
 -- Configuration
-local BIN_ID = "6b041105ffd5d16053d750ed"
-local API_KEY = "$2a$10$6bkF.uKKzylbHJYBIiMHte.YHFcrAaU6lyz4PgBAYRN6NibVZ5vzm"
+local BIN_ID = "6b17e2e79ae09061bb9fcfd1"
+local API_KEY = "$2a$10$M/n8ZZeW.Oi3UFnpqRaCwuv..T1peyzjGqX77kC1rLBT0hKM3f9.e"
 local USERNAME = LocalPlayer.Name
 local USER_ID = LocalPlayer.UserId
 
