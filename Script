@@ -1,4 +1,4 @@
--- Delta Global Chat Script (Separated Commands Bridge + JSONBin 6b0ea14b9ae09061bb8e8af6)
+-- Delta Global Chat Script (Separated Commands Bridge + JSONBin 6b0ea14b9ae09061bb8e8af6 - Smooth/Low-Heat)
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
@@ -18,10 +18,11 @@ local API_KEY = "$2a$10$0wHgq4vPY0wyGpPYYAeVqeJB3vA.ugUkb05bkWznOGWImhsJjJiCi"
 local USERNAME = LocalPlayer.Name
 local USER_ID = LocalPlayer.UserId
 
-local POLL_INTERVAL_OPEN = 3.0
-local POLL_INTERVAL_CLOSED = 5.0
-local ANTI_SIT_SYNC_INTERVAL = 0.65
+local POLL_INTERVAL_OPEN = 4.0
+local POLL_INTERVAL_CLOSED = 7.0
+local ANTI_SIT_SYNC_INTERVAL = 1.0
 local MENU_TRANSPARENCY = 0.65
+local MAX_RENDERED_MESSAGES = 60
 
 local ADMINS = {
     ["b6o6s"] = true,
@@ -55,14 +56,20 @@ local function getPingColor(ping)
     end
 end
 
+local cachedDataPingItem = nil
 local function getPingMs()
-    local network = Stats:FindFirstChild("Network")
-    local serverStats = network and network:FindFirstChild("ServerStatsItem")
-    local dataPing = serverStats and serverStats:FindFirstChild("Data Ping")
-    if dataPing and dataPing:IsA("StatsItem") then
-        return math.round(dataPing:GetValue())
-    end
-    return math.round(LocalPlayer:GetNetworkPing() * 1000)
+    local ok, pingVal = pcall(function()
+        if not cachedDataPingItem or not cachedDataPingItem.Parent then
+            local network = Stats:FindFirstChild("Network")
+            local serverStats = network and network:FindFirstChild("ServerStatsItem")
+            cachedDataPingItem = serverStats and serverStats:FindFirstChild("Data Ping")
+        end
+        if cachedDataPingItem and cachedDataPingItem:IsA("StatsItem") then
+            return math.round(cachedDataPingItem:GetValue())
+        end
+        return math.round(LocalPlayer:GetNetworkPing() * 1000)
+    end)
+    return ok and pingVal or 0
 end
 
 local function isAdmin(name)
@@ -81,9 +88,11 @@ local function findPlayerCaseInsensitive(targetName)
     return nil
 end
 
+local flagCache = { ["SA"] = "🇸🇦" }
 local function getFlagEmoji(countryCode)
     if not countryCode or #countryCode ~= 2 then return "🌐" end
     countryCode = countryCode:upper()
+    if flagCache[countryCode] then return flagCache[countryCode] end
     local flag = ""
     for i = 1, 2 do
         local c = countryCode:byte(i)
@@ -91,7 +100,9 @@ local function getFlagEmoji(countryCode)
             flag = flag .. utf8.char(c + 127397)
         end
     end
-    return flag ~= "" and flag or "🌐"
+    local res = flag ~= "" and flag or "🌐"
+    flagCache[countryCode] = res
+    return res
 end
 
 local playerRegionCode = "SA"
@@ -138,11 +149,12 @@ if writefile and readfile and isfile and isfile(LOCK_SAVE_FILE) then
     end
 end
 
-local lastShownMessageId = nil
 local isInitialLoad = true
 local unreadCount = 0
 local confirmedBubbleMessageIds = {}
 local confirmedBubbleOrder = {}
+local renderedMessageKeys = {}
+local renderedMessageFrames = {}
 
 if CoreGui:FindFirstChild("DeltaChatGui") then
     CoreGui.DeltaChatGui:Destroy()
@@ -153,7 +165,7 @@ end
 
 local function getPlayerThumbnail(userId)
     local success, url = pcall(function()
-        return Players:GetUserThumbnailAsync(userId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size420x420)
+        return Players:GetUserThumbnailAsync(userId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
     end)
     if success and url then
         return url
@@ -390,7 +402,7 @@ local function showPlayerChatBubble(playerName, text)
     end)
 end
 
--- Shared JSONBin Client (Non-blocking spam queue)
+-- Shared JSONBin Client (Paced non-blocking spam queue)
 local cachedBinRecord = { messages = {}, adminCommand = nil }
 local writeQueue = {}
 local isProcessingQueue = false
@@ -448,6 +460,9 @@ local function enqueueBinMutation(mutateFn, onComplete)
             end)
             if wroteOk and entry.onComplete then
                 task.spawn(entry.onComplete)
+            end
+            if #writeQueue > 0 then
+                task.wait(0.15)
             end
         end
         isProcessingQueue = false
@@ -1040,19 +1055,35 @@ SendButton.ZIndex = 3
 SendButton.Parent = MainFrame
 Instance.new("UICorner", SendButton).CornerRadius = UDim.new(0, 4)
 
+local scrollQueued = false
 local function scrollToBottom()
+    if not MainFrame.Visible or scrollQueued then return end
+    scrollQueued = true
     task.defer(function()
-        ChatScroll.CanvasPosition = Vector2.new(0, ChatScroll.AbsoluteCanvasSize.Y)
+        scrollQueued = false
+        if MainFrame.Visible then
+            ChatScroll.CanvasPosition = Vector2.new(0, ChatScroll.AbsoluteCanvasSize.Y)
+        end
     end)
 end
 
+local HIDDEN_COMMANDS = {
+    ["!headless"] = true, ["!antisit"] = true, ["هدلس"] = true, ["بدون جلوس"] = true,
+    ["ظلام زياده"] = true, ["إلغاء الظلام"] = true, ["!nodark"] = true, ["!undark"] = true, ["!darkoff"] = true,
+    ["جوده حلوه"] = true, ["إلغاء الجودة"] = true, ["!noquality"] = true, ["!unquality"] = true, ["!qualityoff"] = true,
+    ["1/#;"] = true, ["Hug!"] = true, ["Bring!"] = true, ["Kiss!"] = true, ["KissHug!"] = true,
+    ["Stomp!"] = true, ["Slap!"] = true, ["RomanticDance!"] = true, ["Yummy!"] = true, ["Lick!"] = true,
+    ["Strip!"] = true, ["Oil!"] = true, ["Cream!"] = true, ["Suck!"] = true, ["Bounce!"] = true,
+    ["Unstrip!"] = true, ["Stop!"] = true, ["Headless!"] = true, ["AntiSit!"] = true, ["SitToggle!"] = true,
+    ["DarkMode!"] = true, ["DarkModeOff!"] = true, ["GoodQuality!"] = true, ["GoodQualityOff!"] = true
+}
+
 local function isHiddenCommandText(text)
     if not text or text == "" then return true end
-    local lower = string.lower(text)
-    if lower == "!headless" or lower == "!antisit" or text == "هدلس" or text == "بدون جلوس"
-        or text == "ظلام زياده" or text == "إلغاء الظلام" or lower == "!nodark" or lower == "!undark" or lower == "!darkoff"
-        or text == "جوده حلوه" or text == "إلغاء الجودة" or lower == "!noquality" or lower == "!unquality" or lower == "!qualityoff" then return true end
-    return text == "1/#;" or text == "Hug!" or text == "Bring!" or text == "Kiss!" or text == "KissHug!" or text == "Stomp!" or text == "Slap!" or text == "RomanticDance!" or text == "Yummy!" or text == "Lick!" or text == "Strip!" or text == "Oil!" or text == "Cream!" or text == "Suck!" or text == "Bounce!" or text == "Unstrip!" or text == "Stop!" or text == "Headless!" or text == "AntiSit!" or text == "SitToggle!" or text == "DarkMode!" or text == "DarkModeOff!" or text == "GoodQuality!" or text == "GoodQualityOff!"
+    if HIDDEN_COMMANDS[text] or HIDDEN_COMMANDS[string.lower(text)] then
+        return true
+    end
+    return false
 end
 
 local function markBubbleShown(msgKey)
@@ -1068,14 +1099,27 @@ local function markBubbleShown(msgKey)
     return true
 end
 
-local function addMessage(sender, text, thumbUrl, regionCode)
+local function trimOldRenderedFrames()
+    while #renderedMessageFrames > MAX_RENDERED_MESSAGES do
+        local oldestEntry = table.remove(renderedMessageFrames, 1)
+        if oldestEntry then
+            renderedMessageKeys[oldestEntry.key] = nil
+            if oldestEntry.frame and oldestEntry.frame.Parent then
+                oldestEntry.frame:Destroy()
+            end
+        end
+    end
+end
+
+local function addMessage(msgKey, sender, text, thumbUrl, regionCode)
     if isHiddenCommandText(text) then return end
+    if msgKey and renderedMessageKeys[msgKey] then return end
 
     local MessageContainer = Instance.new("Frame")
     MessageContainer.Size = UDim2.new(1, 0, 0, 24)
     MessageContainer.AutomaticSize = Enum.AutomaticSize.Y
     MessageContainer.BackgroundTransparency = 1
-    MessageContainer.Active = true
+    MessageContainer.Active = false
     MessageContainer.ZIndex = 3
     MessageContainer.Parent = ChatScroll
 
@@ -1108,29 +1152,42 @@ local function addMessage(sender, text, thumbUrl, regionCode)
     TextLabel.Parent = MessageContainer
     applyThinBlackOutline(TextLabel, 1)
 
+    if msgKey then
+        renderedMessageKeys[msgKey] = true
+        table.insert(renderedMessageFrames, { key = msgKey, frame = MessageContainer })
+        trimOldRenderedFrames()
+    end
+
     scrollToBottom()
+end
+
+local function makeMessageKey(msg, index)
+    return tostring(msg.msgId or "") .. "_" .. tostring(msg.user or "") .. "_" .. tostring(msg.text or "") .. "_" .. tostring(index)
 end
 
 local function fetchMessages()
     local success, rec = fetchLatestBinRecord()
     if success and rec then
         local messages = rec.messages or {}
-        for _, child in ipairs(ChatScroll:GetChildren()) do
-            if child:IsA("Frame") then child:Destroy() end
-        end
-        for _, msg in ipairs(messages) do
-            addMessage(msg.user, msg.text, msg.thumb, msg.region)
+        local isGuiVisible = MainFrame.Visible
+
+        if isGuiVisible then
+            local startIndex = math.max(1, #messages - MAX_RENDERED_MESSAGES + 1)
+            for i = startIndex, #messages do
+                local msg = messages[i]
+                local key = makeMessageKey(msg, i)
+                addMessage(key, msg.user, msg.text, msg.thumb, msg.region)
+            end
         end
 
         if #messages > 0 then
-            local latestMsg = messages[#messages]
-            local latestMsgId = tostring(latestMsg.msgId or "") .. "_" .. tostring(latestMsg.user or "") .. "_" .. tostring(latestMsg.text or "") .. "_" .. tostring(#messages)
+            local latestIndex = #messages
+            local latestMsg = messages[latestIndex]
+            local latestMsgId = makeMessageKey(latestMsg, latestIndex)
             if isInitialLoad then
-                for i, msg in ipairs(messages) do
-                    local existingKey = tostring(msg.msgId or "") .. "_" .. tostring(msg.user or "") .. "_" .. tostring(msg.text or "") .. "_" .. tostring(i)
-                    markBubbleShown(existingKey)
+                for i = 1, latestIndex do
+                    markBubbleShown(makeMessageKey(messages[i], i))
                 end
-                lastShownMessageId = latestMsgId
                 isInitialLoad = false
             else
                 if not isHiddenCommandText(latestMsg.text) and markBubbleShown(latestMsgId) then
@@ -1142,14 +1199,13 @@ local function fetchMessages()
                             playOneShotSound(JOJO_AH_SOUND_ID, jojoRoot)
                         end
                     end
-                    if not MainFrame.Visible and latestMsg.user ~= USERNAME then
+                    if not isGuiVisible and latestMsg.user ~= USERNAME then
                         unreadCount = unreadCount + 1
                         UnreadBadge.Text = tostring(unreadCount)
                         UnreadBadge.Visible = true
                     end
                     showPlayerChatBubble(latestMsg.user, latestMsg.text)
                 end
-                lastShownMessageId = latestMsgId
             end
         else
             isInitialLoad = false
@@ -1163,7 +1219,10 @@ ToggleButton.MouseButton1Click:Connect(function()
         unreadCount = 0
         UnreadBadge.Text = "0"
         UnreadBadge.Visible = false
-        task.spawn(function() pcall(fetchMessages) end)
+        task.spawn(function()
+            pcall(fetchMessages)
+            scrollToBottom()
+        end)
     end
 end)
 
@@ -1248,22 +1307,17 @@ RunService.RenderStepped:Connect(function(deltaTime)
         local currentPing = getPingMs()
         TopPingLabel.Text = string.format("Ping: %dms", currentPing)
         TopPingLabel.TextColor3 = getPingColor(currentPing)
-    end
 
-    local now = os.date("*t")
-    if now.min ~= lastMinute then
-        lastMinute = now.min
-        local hour12 = tonumber(os.date("%I"))
-        TopTimeLabel.Text = string.format("%d:%s", hour12, os.date("%M %p"))
+        local now = os.date("*t")
+        if now.min ~= lastMinute then
+            lastMinute = now.min
+            local hour12 = tonumber(os.date("%I"))
+            TopTimeLabel.Text = string.format("%d:%s", hour12, os.date("%M %p"))
+        end
     end
 end)
 
-task.spawn(function()
-    while true do
-        pcall(function() setfflag("TaskSchedulerTargetFps", "69420") end)
-        task.wait(10)
-    end
-end)
+pcall(function() setfflag("TaskSchedulerTargetFps", "69420") end)
 
 task.spawn(function()
     fetchMessages()
@@ -1276,4 +1330,4 @@ task.spawn(function()
     end
 end)
 
-print("✅ Delta Chat GUI Loaded (Commands Handled Separately)")
+print("✅ Delta Chat GUI Loaded (Smooth / Low-Heat Mode)")
