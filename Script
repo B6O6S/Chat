@@ -16,6 +16,7 @@ local Workspace = game:GetService("Workspace")
 local BIN_ID = "6b21939b1b791d55a1f62ecb"
 local API_KEY = "$2a$10$6Z0yasz769qoIDoSHqPPHuegabfYJBqhjSEa70ZtnJptxChZBiO8C"
 local USERNAME = LocalPlayer.Name
+local DISPLAY_NAME = LocalPlayer.DisplayName
 local USER_ID = LocalPlayer.UserId
 
 local POLL_INTERVAL_OPEN = 4.0
@@ -24,11 +25,12 @@ local ANTI_SIT_SYNC_INTERVAL = 1.0
 local MENU_TRANSPARENCY = 0.65
 local MAX_RENDERED_MESSAGES = 60
 
-local ADMINS = {
-    ["b6o6s"] = true,
-    ["jojo027212"] = true
+local ADMIN_IDS = {
+    [1144545390] = true, -- B6o6s
+    [5746386193] = true  -- Jojo
 }
 
+local JOJO_USER_ID = 5746386193
 local JOJO_AH_SOUND_ID = "rbxassetid://90534806417764"
 
 -- FPS & Ping Thresholds
@@ -72,20 +74,48 @@ local function getPingMs()
     return ok and pingVal or 0
 end
 
-local function isAdmin(name)
-    if not name then return false end
-    return ADMINS[string.lower(name)] == true
+local function isAdmin(userId)
+    local numericId = tonumber(userId)
+    if not numericId then return false end
+    return ADMIN_IDS[numericId] == true
 end
 
-local function findPlayerCaseInsensitive(targetName)
-    if not targetName then return nil end
-    local lowerTarget = string.lower(targetName)
+local function findPlayerByUserId(userId)
+    local numericId = tonumber(userId)
+    if not numericId then return nil end
     for _, plr in ipairs(Players:GetPlayers()) do
-        if string.lower(plr.Name) == lowerTarget then
+        if plr.UserId == numericId then
             return plr
         end
     end
     return nil
+end
+
+local function findPlayerByDisplayOrUsername(nameOrDisplay)
+    if not nameOrDisplay or nameOrDisplay == "" then return nil end
+    local lowerTarget = string.lower(nameOrDisplay)
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if string.lower(plr.DisplayName) == lowerTarget or string.lower(plr.Name) == lowerTarget then
+            return plr
+        end
+    end
+    return nil
+end
+
+local function resolveSenderDisplayName(msg)
+    if type(msg) == "table" then
+        local livePlr = findPlayerByUserId(msg.userId) or findPlayerByDisplayOrUsername(msg.displayName or msg.user)
+        if livePlr then
+            return livePlr.DisplayName
+        end
+        if msg.displayName and msg.displayName ~= "" then
+            return tostring(msg.displayName)
+        end
+        if msg.user and msg.user ~= "" then
+            return tostring(msg.user)
+        end
+    end
+    return "Player"
 end
 
 local flagCache = { ["SA"] = "🇸🇦" }
@@ -390,10 +420,11 @@ local function applyThinBlackOutline(textObj, thickness)
     stroke.Parent = textObj
 end
 
-local function showPlayerChatBubble(playerName, text)
+local function showPlayerChatBubble(msg, text)
     if not text or text == "" then return end
     pcall(function()
-        local targetPlayer = Players:FindFirstChild(playerName) or findPlayerCaseInsensitive(playerName)
+        local targetPlayer = (type(msg) == "table" and (findPlayerByUserId(msg.userId) or findPlayerByDisplayOrUsername(msg.displayName or msg.user)))
+            or findPlayerByDisplayOrUsername(tostring(msg))
         local char = targetPlayer and targetPlayer.Character
         local head = char and char:FindFirstChild("Head")
         if head then
@@ -476,7 +507,7 @@ local function sendPrivateCommand(commandName)
         local cmdId = tostring(os.clock()) .. "_" .. tostring(os.time()) .. "_" .. tostring(math.random(100000, 999999))
         return {
             messages = messages,
-            adminCommand = { id = cmdId, sender = USERNAME, command = commandName, time = os.time() }
+            adminCommand = { id = cmdId, userId = USER_ID, displayName = DISPLAY_NAME, sender = DISPLAY_NAME, command = commandName, time = os.time() }
         }
     end)
 end
@@ -915,8 +946,10 @@ LockButton.Parent = TopBar
 _G.DeltaChatBridge = _G.DeltaChatBridge or {}
 _G.DeltaChatBridge.MainFrame = MainFrame
 _G.DeltaChatBridge.TopBar = TopBar
-_G.DeltaChatBridge.IsAdmin = isAdmin(USERNAME)
-_G.DeltaChatBridge.Username = USERNAME
+_G.DeltaChatBridge.IsAdmin = isAdmin(USER_ID)
+_G.DeltaChatBridge.UserId = USER_ID
+_G.DeltaChatBridge.DisplayName = DISPLAY_NAME
+_G.DeltaChatBridge.Username = DISPLAY_NAME
 _G.DeltaChatBridge.SendPrivateCommand = sendPrivateCommand
 _G.DeltaChatBridge.GetMenuTransparency = function() return MENU_TRANSPARENCY end
 _G.DeltaChatBridge.GetAccentColor = getAccentColor
@@ -1111,7 +1144,7 @@ local function trimOldRenderedFrames()
     end
 end
 
-local function addMessage(msgKey, sender, text, thumbUrl, regionCode)
+local function addMessage(msgKey, displayName, text, thumbUrl, regionCode)
     if isHiddenCommandText(text) then return end
     if msgKey and renderedMessageKeys[msgKey] then return end
 
@@ -1133,7 +1166,8 @@ local function addMessage(msgKey, sender, text, thumbUrl, regionCode)
     Instance.new("UICorner", AvatarIcon).CornerRadius = UDim.new(1, 0)
 
     local flag = getFlagEmoji(regionCode or "SA")
-    local prefix = currentSettings.ShowRegion and string.format("[%s] [%s]:", flag, sender) or string.format("[%s]:", sender)
+    local shownName = tostring(displayName or "Player")
+    local prefix = currentSettings.ShowRegion and string.format("[%s] [%s]:", flag, shownName) or string.format("[%s]:", shownName)
 
     local TextLabel = Instance.new("TextLabel")
     TextLabel.Size = UDim2.new(1, -28, 0, 0)
@@ -1162,7 +1196,25 @@ local function addMessage(msgKey, sender, text, thumbUrl, regionCode)
 end
 
 local function makeMessageKey(msg, index)
-    return tostring(msg.msgId or "") .. "_" .. tostring(msg.user or "") .. "_" .. tostring(msg.text or "") .. "_" .. tostring(index)
+    return tostring(msg.msgId or "") .. "_" .. tostring(msg.userId or msg.displayName or msg.user or "") .. "_" .. tostring(msg.text or "") .. "_" .. tostring(index)
+end
+
+local function isMessageFromLocalPlayer(msg)
+    if type(msg) ~= "table" then return false end
+    if msg.userId ~= nil and tonumber(msg.userId) == USER_ID then
+        return true
+    end
+    local senderName = tostring(msg.displayName or msg.user or "")
+    return senderName == DISPLAY_NAME or senderName == USERNAME
+end
+
+local function isJojoMessage(msg)
+    if type(msg) ~= "table" then return false end
+    if msg.userId ~= nil and tonumber(msg.userId) == JOJO_USER_ID then
+        return true
+    end
+    local senderName = string.lower(tostring(msg.displayName or msg.user or ""))
+    return senderName == "jojo027212" or senderName == "jojo"
 end
 
 local function fetchMessages()
@@ -1176,7 +1228,7 @@ local function fetchMessages()
             for i = startIndex, #messages do
                 local msg = messages[i]
                 local key = makeMessageKey(msg, i)
-                addMessage(key, msg.user, msg.text, msg.thumb, msg.region)
+                addMessage(key, resolveSenderDisplayName(msg), msg.text, msg.thumb, msg.region)
             end
         end
 
@@ -1191,20 +1243,20 @@ local function fetchMessages()
                 isInitialLoad = false
             else
                 if not isHiddenCommandText(latestMsg.text) and markBubbleShown(latestMsgId) then
-                    if latestMsg.user and string.lower(latestMsg.user) == "jojo027212" then
+                    if isJojoMessage(latestMsg) then
                         local trimmed = string.gsub(latestMsg.text or "", "^%s*(.-)%s*$", "%1")
                         if trimmed == "اه" or trimmed == "آه" then
-                            local jojoPlr = findPlayerCaseInsensitive("jojo027212")
+                            local jojoPlr = findPlayerByUserId(JOJO_USER_ID) or findPlayerByDisplayOrUsername("jojo027212")
                             local jojoRoot = jojoPlr and jojoPlr.Character and jojoPlr.Character:FindFirstChild("HumanoidRootPart")
                             playOneShotSound(JOJO_AH_SOUND_ID, jojoRoot)
                         end
                     end
-                    if not isGuiVisible and latestMsg.user ~= USERNAME then
+                    if not isGuiVisible and not isMessageFromLocalPlayer(latestMsg) then
                         unreadCount = unreadCount + 1
                         UnreadBadge.Text = tostring(unreadCount)
                         UnreadBadge.Visible = true
                     end
-                    showPlayerChatBubble(latestMsg.user, latestMsg.text)
+                    showPlayerChatBubble(latestMsg, latestMsg.text)
                 end
             end
         else
@@ -1231,26 +1283,26 @@ local function sendMessage(text)
 
     local lowerText = string.lower(text)
     if lowerText == "!headless" or text == "هدلس" then
-        if isAdmin(USERNAME) then sendPrivateCommand("Headless!") end
+        if isAdmin(USER_ID) then sendPrivateCommand("Headless!") end
         return
     elseif lowerText == "!antisit" or text == "بدون جلوس" then
-        if isAdmin(USERNAME) then sendPrivateCommand("AntiSit!") end
+        if isAdmin(USER_ID) then sendPrivateCommand("AntiSit!") end
         return
     elseif text == "ظلام زياده" then
         applySuperMidnightDark()
-        if isAdmin(USERNAME) then sendPrivateCommand("DarkMode!") end
+        if isAdmin(USER_ID) then sendPrivateCommand("DarkMode!") end
         return
     elseif text == "إلغاء الظلام" or lowerText == "!nodark" or lowerText == "!undark" or lowerText == "!darkoff" then
         disableSuperMidnightDark()
-        if isAdmin(USERNAME) then sendPrivateCommand("DarkModeOff!") end
+        if isAdmin(USER_ID) then sendPrivateCommand("DarkModeOff!") end
         return
     elseif text == "جوده حلوه" then
         applyGoodQualityGraphics()
-        if isAdmin(USERNAME) then sendPrivateCommand("GoodQuality!") end
+        if isAdmin(USER_ID) then sendPrivateCommand("GoodQuality!") end
         return
     elseif text == "إلغاء الجودة" or lowerText == "!noquality" or lowerText == "!unquality" or lowerText == "!qualityoff" then
         disableGoodQualityGraphics()
-        if isAdmin(USERNAME) then sendPrivateCommand("GoodQualityOff!") end
+        if isAdmin(USER_ID) then sendPrivateCommand("GoodQualityOff!") end
         return
     end
 
@@ -1260,7 +1312,9 @@ local function sendMessage(text)
         for i, m in ipairs(record.messages or {}) do messages[i] = m end
         table.insert(messages, {
             msgId = msgId,
-            user = USERNAME,
+            userId = USER_ID,
+            displayName = DISPLAY_NAME,
+            user = DISPLAY_NAME,
             text = text,
             thumb = MY_THUMBNAIL,
             region = playerRegionCode
@@ -1322,7 +1376,7 @@ pcall(function() setfflag("TaskSchedulerTargetFps", "69420") end)
 task.spawn(function()
     fetchMessages()
     while true do
-        local shouldPoll = MainFrame.Visible or isAdmin(USERNAME)
+        local shouldPoll = MainFrame.Visible or isAdmin(USER_ID)
         if shouldPoll then
             pcall(fetchMessages)
         end
