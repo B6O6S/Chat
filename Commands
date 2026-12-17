@@ -12,8 +12,8 @@ local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 -- Same JSONBin Configuration as Chat Script
-local BIN_ID = "6b21939b1b791d55a1f62ecb"
-local API_KEY = "$2a$10$6Z0yasz769qoIDoSHqPPHuegabfYJBqhjSEa70ZtnJptxChZBiO8C"
+local BIN_ID = "6b24426926847e55ce6100aa"
+local API_KEY = "$2a$10$Tdxe.pEavezOTzib2fymLO6GLGVhADVMD3oJN8r6yBGa2705GlA2e"
 local USER_ID = LocalPlayer.UserId
 
 local B6_USER_ID = 1144545390
@@ -1813,23 +1813,19 @@ end
 
 local function triggerBringSequence(initiatorIdOrName)
 	if not isAdmin(USER_ID) or not isChatScriptActive() then return end
-	local character = LocalPlayer.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if not character or not humanoid or not root then return end
-	local mySeq = prepareCleanActionState(humanoid, root, actionState.assembliesActive, false)
-	setPassThroughNoPush(true, false, false)
 	local initiatorUid = normalizeUserId(initiatorIdOrName) or B6_USER_ID
-	if USER_ID ~= initiatorUid then
-		local anchorPlayer = findPlayerByUserId(initiatorUid)
-		local anchorRoot = anchorPlayer and anchorPlayer.Character and anchorPlayer.Character:FindFirstChild("HumanoidRootPart")
-		if anchorRoot then
-			local destPos = anchorRoot.Position + (anchorRoot.CFrame.LookVector * 1.75)
-			root.AssemblyLinearVelocity = Vector3.zero; root.AssemblyAngularVelocity = Vector3.zero
-			root.CFrame = CFrame.lookAt(destPos, anchorRoot.Position)
-		end
+	if USER_ID == initiatorUid then return end
+	local character = LocalPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not character or not root then return end
+	local anchorPlayer = findPlayerByUserId(initiatorUid)
+	local anchorRoot = anchorPlayer and anchorPlayer.Character and anchorPlayer.Character:FindFirstChild("HumanoidRootPart")
+	if anchorRoot then
+		local destPos = anchorRoot.Position + (anchorRoot.CFrame.LookVector * 1.75)
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
+		root.CFrame = CFrame.lookAt(destPos, anchorRoot.Position)
 	end
-	task.delay(1.2, function() if actionState.active and actionState.sequenceId == mySeq then unfreezeAction(false) end end)
 end
 
 local function triggerPairedEmoteSequence(initiatorIdOrName, emoteMap, soundConfig, customMode)
@@ -2317,7 +2313,7 @@ local function executeAdminCommand(cmdObj)
 			task.spawn(triggerCreamSequence)
 		end
 	else
-		if c ~= "Strip!" and c ~= "StripSelf!" and c ~= "Oil!" and c ~= "Unstrip!" and c ~= "Stop!" then
+		if c ~= "Bring!" and c ~= "Strip!" and c ~= "StripSelf!" and c ~= "Oil!" and c ~= "Unstrip!" and c ~= "Stop!" then
 			teleportNonSenderToInitiator(senderUid)
 		end
 		if c == "Hug!" then task.spawn(function() triggerPairedEmoteSequence(senderUid, HUG_EMOTES, nil, "hug") end)
