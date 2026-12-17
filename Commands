@@ -523,7 +523,10 @@ local function applyHeadlessToCharacter(character)
 	if not character then return end
 	local head = character:FindFirstChild("Head")
 	if head and head:IsA("BasePart") then
-		pcall(function() head.Transparency = 1; head.LocalTransparencyModifier = 1 end)
+		pcall(function()
+			head.Transparency = 1
+			head.LocalTransparencyModifier = 1
+		end)
 		for _, desc in ipairs(head:GetDescendants()) do
 			if desc:IsA("Decal") or desc:IsA("Texture") then
 				pcall(function() desc.Transparency = 1 end)
@@ -532,13 +535,29 @@ local function applyHeadlessToCharacter(character)
 	end
 end
 
+local headlessLoopConn = nil
 local function triggerHeadlessForBothAdmins()
 	if not isAdmin(USER_ID) or not isChatScriptActive() then return end
 	actionState.headlessActive = true
-	for adminUserId, _ in pairs(ADMINS) do
-		local targetChar = resolveCharacterByUserId(adminUserId)
-		if targetChar then applyHeadlessToCharacter(targetChar) end
+	if headlessLoopConn then
+		pcall(function() headlessLoopConn:Disconnect() end)
+		headlessLoopConn = nil
 	end
+	headlessLoopConn = RunService.RenderStepped:Connect(function()
+		if not actionState.headlessActive then
+			if headlessLoopConn then
+				pcall(function() headlessLoopConn:Disconnect() end)
+				headlessLoopConn = nil
+			end
+			return
+		end
+		for adminUserId, _ in pairs(ADMINS) do
+			local targetChar = resolveCharacterByUserId(adminUserId)
+			if targetChar then
+				applyHeadlessToCharacter(targetChar)
+			end
+		end
+	end)
 end
 
 local function playOneShotSound(soundId, rootPart)
@@ -2076,7 +2095,7 @@ CommandsFrame.BackgroundTransparency = MENU_TRANSPARENCY
 CommandsFrame.BorderSizePixel = 0
 CommandsFrame.Active = true
 CommandsFrame.Visible = false
-CommandsFrame.CanvasSize = UDim2.new(0, 0, 0, 308)
+CommandsFrame.CanvasSize = UDim2.new(0, 0, 0, 342)
 CommandsFrame.ScrollBarThickness = 2
 CommandsFrame.ZIndex = 25
 CommandsFrame.Parent = CmdScreenGui
@@ -2130,6 +2149,7 @@ local KissHugCommandBtn = createCommandButton(CommandsFrame, "شفشفه بال�
 local SlapCommandBtn = createCommandButton(CommandsFrame, "تصفيق", 198)
 local RomanticDanceCommandBtn = createCommandButton(CommandsFrame, "رقصه رومانسية", 232)
 local InsidahKissCommandBtn = createCommandButton(CommandsFrame, "انسداح شفشفه", 266)
+local HeadlessCommandBtn = createCommandButton(CommandsFrame, "!headless", 300)
 
 -- Toggles group at top of 🔞 Commands
 SitToggleCommandBtn = createCommandButton(HeartCommandsFrame, "Anti Sit", 28)
@@ -2480,6 +2500,7 @@ KissHugCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive
 SlapCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; CommandsFrame.Visible = false; pushPrivateCommand("Slap!") end)
 RomanticDanceCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; CommandsFrame.Visible = false; pushPrivateCommand("RomanticDance!") end)
 InsidahKissCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; CommandsFrame.Visible = false; pushPrivateCommand("InsidahKiss!") end)
+HeadlessCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; CommandsFrame.Visible = false; pushPrivateCommand("Headless!") end)
 
 SitToggleCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; HeartCommandsFrame.Visible = false; pushPrivateCommand("SitToggle!") end)
 DarkCommandBtn.MouseButton1Click:Connect(function()
@@ -2540,6 +2561,10 @@ LocalPlayer.CharacterAdded:Connect(function(newChar)
 	setPOVEnabled(false)
 	actionState.sequenceId = actionState.sequenceId + 1
 	actionState.stripActive = false; actionState.strippedPlayers = {}; actionState.oilActive = false; actionState.savedMaterials = {}; actionState.headlessActive = false
+	if headlessLoopConn then
+		pcall(function() headlessLoopConn:Disconnect() end)
+		headlessLoopConn = nil
+	end
 	stopKissHeartParticles(); clearPoofFolders(); stopEmoteLoop(); stopActionSound()
 	actionState.hiddenClothes = {}; actionState.active = false
 	setPassThroughNoPush(false, false, false); StopButton.Visible = false; WearButton.Visible = false; syncActionButtonsVisibility()
