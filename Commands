@@ -12,8 +12,8 @@ local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 -- Same JSONBin Configuration as Chat Script
-local BIN_ID = "6b24426926847e55ce6100aa"
-local API_KEY = "$2a$10$Tdxe.pEavezOTzib2fymLO6GLGVhADVMD3oJN8r6yBGa2705GlA2e"
+local BIN_ID = "6b21939b1b791d55a1f62ecb"
+local API_KEY = "$2a$10$6Z0yasz769qoIDoSHqPPHuegabfYJBqhjSEa70ZtnJptxChZBiO8C"
 local USER_ID = LocalPlayer.UserId
 
 local B6_USER_ID = 1144545390
@@ -292,6 +292,19 @@ local function applyJumpKick(st, directionSign)
 	st.rotVel = Vector3.new(math.clamp(st.rotVel.X + kick, -15, 15), st.rotVel.Y, math.clamp(st.rotVel.Z + kick * 0.25, -15, 15))
 end
 
+local function isAssemblyMeshPart(part)
+	local ancestor = part.Parent
+	while ancestor do
+		if ancestor.Name == B6_ASSEMBLY_CONFIG.FolderName .. "_B6O6S"
+			or string.find(ancestor.Name, B6_ASSEMBLY_CONFIG.FolderName, 1, true)
+			or string.find(ancestor.Name, JOJO_BALL_CONFIG.FolderName, 1, true) then
+			return true
+		end
+		ancestor = ancestor.Parent
+	end
+	return false
+end
+
 local function buildMeshPart(spec, parent, anchored, forceSpecialMesh, meshScale)
 	local scaleFactor = meshScale or 1
 	local size = Vector3.new(spec.Size.x, spec.Size.y, spec.Size.z) * scaleFactor
@@ -320,7 +333,7 @@ local function buildMeshPart(spec, parent, anchored, forceSpecialMesh, meshScale
 	part.Size = size
 	part.Name = spec.Name
 	part.Color = Color3.fromRGB(spec.Color.r, spec.Color.g, spec.Color.b)
-	part.Material = Enum.Material[spec.Material] or Enum.Material.SmoothPlastic
+	part.Material = actionState.oilActive and Enum.Material.Metal or Enum.Material.Air
 	part.Transparency = spec.Transparency or 0
 	part.LocalTransparencyModifier = 0
 	part.Reflectance = spec.Reflectance or 0
@@ -338,7 +351,7 @@ local function createJojoBall(parent, name, size, color, sideFlat)
 	local ball = Instance.new("Part")
 	ball.Name = name
 	ball.Shape = Enum.PartType.Ball
-	ball.Material = Enum.Material.SmoothPlastic
+	ball.Material = actionState.oilActive and Enum.Material.Metal or Enum.Material.Air
 	ball.CanCollide = false
 	ball.CanTouch = false
 	ball.CanQuery = false
@@ -401,8 +414,8 @@ local function updateJojoBallRigStep(rig, _clampedDt)
 	end
 end
 
-local SitToggleCommandBtn, DarkCommandBtn, QualityCommandBtn, LightToggleCommandBtn
-local updateSitToggleLabel, updateDarkQualityLabels, updateLightToggleLabel
+local SitToggleCommandBtn, DarkCommandBtn, QualityCommandBtn, LightToggleCommandBtn, OilCommandBtn
+local updateSitToggleLabel, updateDarkQualityLabels, updateLightToggleLabel, updateOilLabel
 
 local function isLightSource(instance)
 	return instance:IsA("PointLight") or instance:IsA("SpotLight") or instance:IsA("SurfaceLight")
@@ -578,7 +591,7 @@ local function setPartSmoothPlastic(part)
 	if actionState.savedMaterials[part] == nil then
 		actionState.savedMaterials[part] = part.Material
 	end
-	pcall(function() part.Material = Enum.Material.Glass end)
+	pcall(function() part.Material = Enum.Material.Metal end)
 end
 
 local function setClothingGlassMaterial(clothingItem)
@@ -654,18 +667,12 @@ local function applySmoothPlasticToBothBodiesAndMeshes()
 	end
 	for _, desc in ipairs(Workspace:GetDescendants()) do
 		if desc:IsA("BasePart") and desc.Name ~= "HumanoidRootPart" then
-			local ancestor = desc.Parent
-			while ancestor do
-				if ancestor.Name == B6_ASSEMBLY_CONFIG.FolderName .. "_B6O6S"
-					or string.find(ancestor.Name, B6_ASSEMBLY_CONFIG.FolderName, 1, true)
-					or string.find(ancestor.Name, JOJO_BALL_CONFIG.FolderName, 1, true) then
-					setPartSmoothPlastic(desc)
-					break
-				end
-				ancestor = ancestor.Parent
+			if isAssemblyMeshPart(desc) then
+				setPartSmoothPlastic(desc)
 			end
 		end
 	end
+	if updateOilLabel then updateOilLabel() end
 end
 
 local function clearSmoothPlasticFromBodiesAndMeshes()
@@ -674,7 +681,9 @@ local function clearSmoothPlasticFromBodiesAndMeshes()
 		if obj and obj.Parent then
 			pcall(function()
 				if obj:IsA("BasePart") then
-					if type(origState) == "table" then
+					if isAssemblyMeshPart(obj) then
+						obj.Material = Enum.Material.Air
+					elseif type(origState) == "table" then
 						if origState.Material then obj.Material = origState.Material end
 					else
 						obj.Material = origState
@@ -689,6 +698,7 @@ local function clearSmoothPlasticFromBodiesAndMeshes()
 		end
 	end
 	actionState.savedMaterials = {}
+	if updateOilLabel then updateOilLabel() end
 end
 
 local function disableSeatPart(seat)
@@ -800,10 +810,11 @@ local function spawnB6TorsoAssembly(char, tagSuffix)
 	local meshScale = B6_ASSEMBLY_CONFIG.MeshScale or 1
 	local baseCF = torsoPart.CFrame * B6_ASSEMBLY_CONFIG.ExtraOffset
 	local skinColor = torsoPart.Color
+	local initialMat = actionState.oilActive and "Metal" or "Air"
 	local specs = {
-		{ Name = "BBC Rod", MeshId = "rbxassetid://14437003062", TextureID = "", Size = { x = 0.565, y = 0.7218, z = 1.98 }, Color = { r = math.floor(skinColor.R * 255 + 0.5), g = math.floor(skinColor.G * 255 + 0.5), b = math.floor(skinColor.B * 255 + 0.5) }, Material = "SmoothPlastic", RelCF = cfFromArray({ -0.077, -0.7042, -1.1331, 1, -0.0003, 0, 0.0003, 1, 0.0004, 0, -0.0004, 1 }) },
-		{ Name = "BBC Tip", MeshId = "rbxassetid://14437018423", TextureID = "", Size = { x = 0.444, y = 0.2817, z = 0.481 }, Color = { r = 255, g = 167, b = 169 }, Material = "SmoothPlastic", RelCF = cfFromArray({ -0.0601, -0.4499, -1.9712, 1, -0.0003, 0, 0.0003, 1, 0.0004, 0, -0.0004, 1 }) },
-		{ Name = "BBC Balls", MeshId = "rbxassetid://14436718311", TextureID = "", Size = { x = 1.036, y = 0.8784, z = 0.592 }, Color = { r = math.floor(skinColor.R * 255 + 0.5), g = math.floor(skinColor.G * 255 + 0.5), b = math.floor(skinColor.B * 255 + 0.5) }, Material = "SmoothPlastic", RelCF = cfFromArray({ -0.0749, -1.1008, -0.4809, 1, -0.0003, 0, 0.0003, 1, 0.0005, 0, -0.0005, 1 }) },
+		{ Name = "BBC Rod", MeshId = "rbxassetid://14437003062", TextureID = "", Size = { x = 0.565, y = 0.7218, z = 1.98 }, Color = { r = math.floor(skinColor.R * 255 + 0.5), g = math.floor(skinColor.G * 255 + 0.5), b = math.floor(skinColor.B * 255 + 0.5) }, Material = initialMat, RelCF = cfFromArray({ -0.077, -0.7042, -1.1331, 1, -0.0003, 0, 0.0003, 1, 0.0004, 0, -0.0004, 1 }) },
+		{ Name = "BBC Tip", MeshId = "rbxassetid://14437018423", TextureID = "", Size = { x = 0.444, y = 0.2817, z = 0.481 }, Color = { r = 255, g = 167, b = 169 }, Material = initialMat, RelCF = cfFromArray({ -0.0601, -0.4499, -1.9712, 1, -0.0003, 0, 0.0003, 1, 0.0004, 0, -0.0004, 1 }) },
+		{ Name = "BBC Balls", MeshId = "rbxassetid://14436718311", TextureID = "", Size = { x = 1.036, y = 0.8784, z = 0.592 }, Color = { r = math.floor(skinColor.R * 255 + 0.5), g = math.floor(skinColor.G * 255 + 0.5), b = math.floor(skinColor.B * 255 + 0.5) }, Material = initialMat, RelCF = cfFromArray({ -0.0749, -1.1008, -0.4809, 1, -0.0003, 0, 0.0003, 1, 0.0005, 0, -0.0005, 1 }) },
 	}
 	local rodPart, tipPart, rodWeld
 	for _, spec in ipairs(specs) do
@@ -2173,7 +2184,13 @@ updateLightToggleLabel()
 -- Commands group below toggles
 local StripAllCommandBtn = createCommandButton(HeartCommandsFrame, "تفصيخ الكل", 164)
 local StripSelfCommandBtn = createCommandButton(HeartCommandsFrame, "تفصيخ", 198)
-local OilCommandBtn = createCommandButton(HeartCommandsFrame, "زيت", 232)
+OilCommandBtn = createCommandButton(HeartCommandsFrame, "زيت", 232)
+updateOilLabel = function()
+	if OilCommandBtn then
+		OilCommandBtn.Text = actionState.oilActive and "إلغاء الزيت" or "زيت"
+	end
+end
+updateOilLabel()
 local LickCommandBtn = createCommandButton(HeartCommandsFrame, "لحس", 266)
 local YummyCommandBtn = createCommandButton(HeartCommandsFrame, "يميمي", 300)
 local CreamCommandBtn = createCommandButton(HeartCommandsFrame, "كريمه", 334)
@@ -2313,7 +2330,7 @@ local function executeAdminCommand(cmdObj)
 			task.spawn(triggerCreamSequence)
 		end
 	else
-		if c ~= "Bring!" and c ~= "Strip!" and c ~= "StripSelf!" and c ~= "Oil!" and c ~= "Unstrip!" and c ~= "Stop!" then
+		if c ~= "Bring!" and c ~= "Strip!" and c ~= "StripSelf!" and c ~= "Oil!" and c ~= "Unoil!" and c ~= "Unstrip!" and c ~= "Stop!" then
 			teleportNonSenderToInitiator(senderUid)
 		end
 		if c == "Hug!" then task.spawn(function() triggerPairedEmoteSequence(senderUid, HUG_EMOTES, nil, "hug") end)
@@ -2332,6 +2349,7 @@ local function executeAdminCommand(cmdObj)
 		elseif c == "Strip!" then task.spawn(triggerStripClothesSequence)
 		elseif c == "StripSelf!" then task.spawn(function() triggerSelfStripSequence(senderUid) end)
 		elseif c == "Oil!" then task.spawn(applySmoothPlasticToBothBodiesAndMeshes)
+		elseif c == "Unoil!" then task.spawn(clearSmoothPlasticFromBodiesAndMeshes)
 		elseif c == "Unstrip!" then task.spawn(restoreClothesOnly)
 		elseif c == "Stop!" then task.spawn(function() unfreezeAction(false) end)
 		end
@@ -2520,7 +2538,15 @@ end)
 
 StripAllCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; HeartCommandsFrame.Visible = false; pushPrivateCommand("Strip!") end)
 StripSelfCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; HeartCommandsFrame.Visible = false; pushPrivateCommand("StripSelf!") end)
-OilCommandBtn.MouseButton1Click:Connect(function() if not isChatScriptActive() then return end; HeartCommandsFrame.Visible = false; pushPrivateCommand("Oil!") end)
+OilCommandBtn.MouseButton1Click:Connect(function()
+	if not isChatScriptActive() then return end
+	HeartCommandsFrame.Visible = false
+	if actionState.oilActive then
+		pushPrivateCommand("Unoil!")
+	else
+		pushPrivateCommand("Oil!")
+	end
+end)
 LickCommandBtn.MouseButton1Click:Connect(function()
 	if not isChatScriptActive() then return end
 	HeartCommandsFrame.Visible = false
@@ -2557,6 +2583,7 @@ LocalPlayer.CharacterAdded:Connect(function(newChar)
 	setPOVEnabled(false)
 	actionState.sequenceId = actionState.sequenceId + 1
 	actionState.stripActive = false; actionState.strippedPlayers = {}; actionState.oilActive = false; actionState.savedMaterials = {}; actionState.headlessActive = false
+	if updateOilLabel then updateOilLabel() end
 	if headlessLoopConn then
 		pcall(function() headlessLoopConn:Disconnect() end)
 		headlessLoopConn = nil
