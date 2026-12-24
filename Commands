@@ -10,10 +10,11 @@ local UserInputService = game:GetService("UserInputService")
 local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextChatService = game:GetService("TextChatService")
 
 -- Same JSONBin Configuration as Chat Script
-local BIN_ID = "6b2c289120bef432c741fec5"
-local API_KEY = "$2a$10$Oz26il.2W5IZIGFlSiDocu86vHSYPCpPrFVGrBmd5t/Fdjp8PHfDS"
+local BIN_ID = "6b21939b1b791d55a1f62ecb"
+local API_KEY = "$2a$10$6Z0yasz769qoIDoSHqPPHuegabfYJBqhjSEa70ZtnJptxChZBiO8C"
 local USER_ID = LocalPlayer.UserId
 
 local B6_USER_ID = 1144545390
@@ -40,7 +41,7 @@ local INSIDAH_KISS_EMOTES = { [B6_USER_ID] = 88789316279851, [JOJO_USER_ID] = 99
 local STOMP_EMOTES = { [B6_USER_ID] = 88789316279851, [JOJO_USER_ID] = 112526812244787 }
 local YUMMY_EMOTES = { [B6_USER_ID] = 117367669653012, [JOJO_USER_ID] = 119973148778428 }
 local LICK_EMOTES = { [B6_USER_ID] = 130792370693637, [JOJO_USER_ID] = 138760353874506 }
-local DOGGY_EMOTES = { [B6_USER_ID] = 123074959481668, [JOJO_USER_ID] = 138760353874506 }
+local DOGGY_EMOTES = { [B6_USER_ID] = 127545941503850, [JOJO_USER_ID] = 138760353874506 }
 local SLAP_EMOTES = { [B6_USER_ID] = 90425743502387, [JOJO_USER_ID] = 118273721275238 }
 local ROMANTIC_DANCE_EMOTES = { [B6_USER_ID] = 123032739590624, [JOJO_USER_ID] = 117498793976482 }
 local SUCK_EMOTES = { [B6_USER_ID] = 80714705050002, [JOJO_USER_ID] = 131753090209708 }
@@ -576,15 +577,22 @@ end
 
 local function playOneShotSound(soundId, rootPart)
 	if not soundId then return end
-	local sound = Instance.new("Sound")
-	sound.Name = "DeltaIndependentOneShotSound"
-	sound.SoundId = soundId
-	sound.Looped = false
-	sound.Volume = 1
-	sound.Parent = rootPart or SoundService
-	pcall(function() sound:Play() end)
-	sound.Ended:Connect(function() pcall(function() sound:Destroy() end) end)
-	task.delay(5, function() if sound and sound.Parent then pcall(function() sound:Destroy() end) end end)
+	local function spawnSound(parentObj)
+		local sound = Instance.new("Sound")
+		sound.Name = "DeltaIndependentOneShotSound"
+		sound.SoundId = soundId
+		sound.Looped = false
+		sound.Volume = 1
+		sound.Parent = parentObj
+		pcall(function() sound:Play() end)
+		sound.Ended:Connect(function() pcall(function() sound:Destroy() end) end)
+		task.delay(5, function() if sound and sound.Parent then pcall(function() sound:Destroy() end) end end)
+		return sound
+	end
+	spawnSound(SoundService)
+	if rootPart and rootPart.Parent then
+		spawnSound(rootPart)
+	end
 end
 
 local function setPartSmoothPlastic(part)
@@ -2609,6 +2617,20 @@ LocalPlayer.CharacterAdded:Connect(function(newChar)
 	end)
 end)
 
+local lastB6EmojiSoundTime = 0
+local function handleB6EmojiMessage(senderUserId, msg)
+	if senderUserId ~= B6_USER_ID or type(msg) ~= "string" then return end
+	if not isChatScriptActive() then return end
+	if string.find(msg, "👋🏻🍑", 1, true) or string.find(msg, "🍑👋🏻", 1, true) then
+		local now = os.clock()
+		if (now - lastB6EmojiSoundTime) < 0.4 then return end
+		lastB6EmojiSoundTime = now
+		local b6Char = resolveCharacterByUserId(B6_USER_ID)
+		local root = b6Char and b6Char:FindFirstChild("HumanoidRootPart")
+		playOneShotSound(B6_CHAT_SOUND_ID, root)
+	end
+end
+
 local b6ChatConn = nil
 local function bindB6ChatSound(plr)
 	if not plr or plr.UserId ~= B6_USER_ID then return end
@@ -2617,11 +2639,7 @@ local function bindB6ChatSound(plr)
 		b6ChatConn = nil
 	end
 	b6ChatConn = plr.Chatted:Connect(function(msg)
-		if not isChatScriptActive() then return end
-		if string.find(msg, "👋🏻🍑", 1, true) or string.find(msg, "🍑👋🏻", 1, true) then
-			local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
-			playOneShotSound(B6_CHAT_SOUND_ID, root)
-		end
+		handleB6EmojiMessage(plr.UserId, msg)
 	end)
 end
 
@@ -2634,6 +2652,15 @@ Players.PlayerAdded:Connect(function(plr)
 	if plr.UserId == B6_USER_ID then
 		bindB6ChatSound(plr)
 	end
+end)
+
+pcall(function()
+	TextChatService.MessageReceived:Connect(function(textChatMessage)
+		local source = textChatMessage and textChatMessage.TextSource
+		if source and source.UserId == B6_USER_ID then
+			handleB6EmojiMessage(source.UserId, textChatMessage.Text)
+		end
+	end)
 end)
 
 task.spawn(function()
