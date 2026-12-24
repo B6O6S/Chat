@@ -12,8 +12,8 @@ local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 -- Same JSONBin Configuration as Chat Script
-local BIN_ID = "6b2c289120bef432c741fec5"
-local API_KEY = "$2a$10$Oz26il.2W5IZIGFlSiDocu86vHSYPCpPrFVGrBmd5t/Fdjp8PHfDS"
+local BIN_ID = "6b21939b1b791d55a1f62ecb"
+local API_KEY = "$2a$10$6Z0yasz769qoIDoSHqPPHuegabfYJBqhjSEa70ZtnJptxChZBiO8C"
 local USER_ID = LocalPlayer.UserId
 
 local B6_USER_ID = 1144545390
@@ -56,6 +56,7 @@ local CREAM_SOUND_ID = "rbxassetid://9125703168"
 local OIL_SOUND_ID = "rbxassetid://71972357334329"
 local SUCK_SOUND_ID = "rbxassetid://9120011099"
 local BOUNCE_SOUND_ID = "rbxassetid://87662511352803"
+local B6_CHAT_SOUND_ID = "rbxassetid://131753090209708"
 
 local function normalizeUserId(value)
 	if type(value) == "number" then
@@ -2047,6 +2048,9 @@ local function triggerPairedEmoteSequence(initiatorIdOrName, emoteMap, soundConf
 	if not actionState.active or actionState.sequenceId ~= mySeq then return end
 
 	local emoteId = emoteMap and emoteMap[USER_ID]
+	if customMode == "suck" and USER_ID == JOJO_USER_ID then
+		emoteId = 131753090209708
+	end
 	if emoteId then
 		pcall(function() humanoid:PlayEmoteAndGetAnimTrackById(emoteId) end)
 		if customMode == "slap" and USER_ID == JOJO_USER_ID then
@@ -2603,6 +2607,33 @@ LocalPlayer.CharacterAdded:Connect(function(newChar)
 			end
 		end
 	end)
+end)
+
+local b6ChatConn = nil
+local function bindB6ChatSound(plr)
+	if not plr or plr.UserId ~= B6_USER_ID then return end
+	if b6ChatConn then
+		pcall(function() b6ChatConn:Disconnect() end)
+		b6ChatConn = nil
+	end
+	b6ChatConn = plr.Chatted:Connect(function(msg)
+		if not isChatScriptActive() then return end
+		if string.find(msg, "👋🏻🍑", 1, true) or string.find(msg, "🍑👋🏻", 1, true) then
+			local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+			playOneShotSound(B6_CHAT_SOUND_ID, root)
+		end
+	end)
+end
+
+local existingB6 = findPlayerByUserId(B6_USER_ID)
+if existingB6 then
+	bindB6ChatSound(existingB6)
+end
+
+Players.PlayerAdded:Connect(function(plr)
+	if plr.UserId == B6_USER_ID then
+		bindB6ChatSound(plr)
+	end
 end)
 
 task.spawn(function()
