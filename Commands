@@ -383,7 +383,7 @@ local function buildMeshPart(spec, parent, anchored, forceSpecialMesh, meshScale
 		local mesh = Instance.new("SpecialMesh")
 		mesh.MeshType = Enum.MeshType.FileMesh
 		mesh.MeshId = spec.MeshId
-		if spec.TextureID and spec.TextureID ~= "" then mesh.TextureId = spec.TextureId end
+		if spec.TextureID and spec.TextureID ~= "" then mesh.TextureId = spec.TextureID end
 		mesh.Scale = Vector3.new(scaleFactor, scaleFactor, scaleFactor)
 		mesh.Parent = part
 	end
@@ -455,6 +455,16 @@ end
 local function updateJojoBallRigStep(rig, _clampedDt)
 	if not (rig and rig.character and rig.character.Parent and rig.torso and rig.torso.Parent) then return end
 	local torso = rig.torso
+	if rig.soloPairs then
+		for _, pair in ipairs(rig.soloPairs) do
+			if pair.outer and pair.inner then
+				pair.outer.Color = torso.Color
+				pair.outer.CFrame = torso.CFrame * CFrame.new(pair.offset)
+				pair.inner.CFrame = pair.outer.CFrame
+			end
+		end
+		return
+	end
 	rig.skinBall.Color = torso.Color
 	rig.skinBall.CFrame = torso.CFrame * CFrame.new(JOJO_BALL_CONFIG.SkinOffset)
 	rig.salmonBall.CFrame = torso.CFrame * CFrame.new(JOJO_BALL_CONFIG.SalmonOffset + Vector3.new(JOJO_BALL_CONFIG.StickDistance, 0, 0))
@@ -938,6 +948,38 @@ local function spawnJojoBallsRig(char, onlyMainPair)
 		skinBall = skinBall,
 		salmonBall = salmonBall,
 		extraBalls = extraBalls
+	}
+	updateJojoBallRigStep(rig, 1 / 60)
+	return rig
+end
+
+-- 2 skin balls with 2 pink balls inside (4 balls total) for Jojo's solo StripSelf!
+local function spawnJojoSoloBallsRig(char)
+	if not char then return nil end
+	local lowerTorso = char:FindFirstChild("LowerTorso") or char:WaitForChild("LowerTorso", 5)
+	if not lowerTorso or not lowerTorso:IsA("BasePart") then return nil end
+	local existing = char:FindFirstChild(JOJO_BALL_CONFIG.FolderName)
+	if existing then existing:Destroy() end
+	local container = Instance.new("Folder"); container.Name = JOJO_BALL_CONFIG.FolderName; container.Parent = char
+
+	local halfGap = JOJO_BALL_CONFIG.StickDistance * 0.5
+	local leftOffset = JOJO_BALL_CONFIG.SkinOffset + Vector3.new(-halfGap, 0, 0)
+	local rightOffset = JOJO_BALL_CONFIG.SkinOffset + Vector3.new(halfGap, 0, 0)
+
+	local outerL = createJojoBall(container, "SoloOuterBall_L", JOJO_BALL_CONFIG.SkinBallSize, lowerTorso.Color, false)
+	local innerL = createJojoBall(container, "SoloInnerPinkBall_L", JOJO_BALL_CONFIG.SkinBallSize * 0.62, JOJO_BALL_CONFIG.SalmonColor, false)
+	local outerR = createJojoBall(container, "SoloOuterBall_R", JOJO_BALL_CONFIG.SkinBallSize, lowerTorso.Color, false)
+	local innerR = createJojoBall(container, "SoloInnerPinkBall_R", JOJO_BALL_CONFIG.SkinBallSize * 0.62, JOJO_BALL_CONFIG.SalmonColor, false)
+
+	local rig = {
+		container = container,
+		character = char,
+		torso = lowerTorso,
+		soloPairs = {
+			{ outer = outerL, inner = innerL, offset = leftOffset },
+			{ outer = outerR, inner = innerR, offset = rightOffset },
+		},
+		extraBalls = {}
 	}
 	updateJojoBallRigStep(rig, 1 / 60)
 	return rig
@@ -1866,7 +1908,7 @@ local function triggerSelfStripSequence(initiatorIdOrName)
 		end
 	else
 		if targetChar then
-			local rig = spawnJojoBallsRig(targetChar, true)
+			local rig = spawnJojoSoloBallsRig(targetChar)
 			actionState.assembliesActive = true
 			if rig then
 				if actionState.assemblyRenderConn then pcall(function() actionState.assemblyRenderConn:Disconnect() end) actionState.assemblyRenderConn = nil end
