@@ -254,6 +254,24 @@ local JOJO_BALL_CONFIG = {
 	SalmonOffset = Vector3.new(-0.69, -0.2, 0),
 	StickDistance = 0.69,
 	SalmonColor = Color3.fromRGB(250, 128, 114),
+	SoloBallSettings = {
+		{
+			name1 = "Ball1_V1",
+			name2 = "Ball2_V1",
+			size = 0.7,
+			initialOffset = Vector3.new(-0.3, 0.8, -0.5),
+			stickDistance = 0.69,
+			color = nil,
+		},
+		{
+			name1 = "Ball1_V3",
+			name2 = "Ball2_V3",
+			size = 0.3,
+			initialOffset = Vector3.new(-0.3, 0.800000011920929, -0.71),
+			stickDistance = 0.69,
+			color = Color3.fromRGB(250, 128, 114),
+		},
+	},
 	ExtraBallSettings = {
 		{ name1 = "Ball1_V1", name2 = "Ball2_V1", size = 0.7, initialOffset = Vector3.new(-0.3, 0.8, -0.5), stickDistance = 0.69, color = nil },
 		{ name1 = "Ball1_V2", name2 = "Ball2_V2", size = 0.9, initialOffset = Vector3.new(-0.45, 0, 0.5), stickDistance = 0.85, color = nil },
@@ -404,11 +422,11 @@ local function buildMeshPart(spec, parent, anchored, forceSpecialMesh, meshScale
 	return part
 end
 
-local function createJojoBall(parent, name, size, color, sideFlat)
+local function createJojoBall(parent, name, size, color, sideFlat, customMaterial)
 	local ball = Instance.new("Part")
 	ball.Name = name
 	ball.Shape = Enum.PartType.Ball
-	ball.Material = actionState.oilActive and Enum.Material.Metal or Enum.Material.Air
+	ball.Material = customMaterial or (actionState.oilActive and Enum.Material.Metal or Enum.Material.Air)
 	ball.CanCollide = false
 	ball.CanTouch = false
 	ball.CanQuery = false
@@ -456,11 +474,14 @@ local function updateJojoBallRigStep(rig, _clampedDt)
 	if not (rig and rig.character and rig.character.Parent and rig.torso and rig.torso.Parent) then return end
 	local torso = rig.torso
 	if rig.soloPairs then
-		for _, pair in ipairs(rig.soloPairs) do
-			if pair.outer and pair.inner then
-				pair.outer.Color = torso.Color
-				pair.outer.CFrame = torso.CFrame * CFrame.new(pair.offset)
-				pair.inner.CFrame = pair.outer.CFrame
+		for _, data in ipairs(rig.soloPairs) do
+			if data.ball1 and data.ball2 then
+				if not data.isFixedColor then
+					data.ball1.Color = torso.Color
+					data.ball2.Color = torso.Color
+				end
+				data.ball1.CFrame = torso.CFrame * CFrame.new(data.offset)
+				data.ball2.CFrame = torso.CFrame * CFrame.new(data.offset + Vector3.new(data.stickDistance, 0, 0))
 			end
 		end
 		return
@@ -953,7 +974,7 @@ local function spawnJojoBallsRig(char, onlyMainPair)
 	return rig
 end
 
--- 2 skin balls with 2 pink balls inside (4 balls total) for Jojo's solo StripSelf!
+-- Exact V1 & V3 client-sided ball setup for Jojo's solo StripSelf!
 local function spawnJojoSoloBallsRig(char)
 	if not char then return nil end
 	local lowerTorso = char:FindFirstChild("LowerTorso") or char:WaitForChild("LowerTorso", 5)
@@ -962,23 +983,27 @@ local function spawnJojoSoloBallsRig(char)
 	if existing then existing:Destroy() end
 	local container = Instance.new("Folder"); container.Name = JOJO_BALL_CONFIG.FolderName; container.Parent = char
 
-	local halfGap = JOJO_BALL_CONFIG.StickDistance * 0.5
-	local leftOffset = JOJO_BALL_CONFIG.SkinOffset + Vector3.new(-halfGap, 0, 0)
-	local rightOffset = JOJO_BALL_CONFIG.SkinOffset + Vector3.new(halfGap, 0, 0)
-
-	local outerL = createJojoBall(container, "SoloOuterBall_L", JOJO_BALL_CONFIG.SkinBallSize, lowerTorso.Color, false)
-	local innerL = createJojoBall(container, "SoloInnerPinkBall_L", JOJO_BALL_CONFIG.SkinBallSize * 0.62, JOJO_BALL_CONFIG.SalmonColor, false)
-	local outerR = createJojoBall(container, "SoloOuterBall_R", JOJO_BALL_CONFIG.SkinBallSize, lowerTorso.Color, false)
-	local innerR = createJojoBall(container, "SoloInnerPinkBall_R", JOJO_BALL_CONFIG.SkinBallSize * 0.62, JOJO_BALL_CONFIG.SalmonColor, false)
+	local soloMat = actionState.oilActive and Enum.Material.Metal or Enum.Material.SmoothPlastic
+	local soloPairs = {}
+	for _, settings in ipairs(JOJO_BALL_CONFIG.SoloBallSettings) do
+		local isFixedColor = settings.color ~= nil
+		local ballColor = settings.color or lowerTorso.Color
+		local ball1 = createJojoBall(container, settings.name1, settings.size, ballColor, false, soloMat)
+		local ball2 = createJojoBall(container, settings.name2, settings.size, ballColor, false, soloMat)
+		table.insert(soloPairs, {
+			ball1 = ball1,
+			ball2 = ball2,
+			offset = settings.initialOffset,
+			stickDistance = settings.stickDistance,
+			isFixedColor = isFixedColor,
+		})
+	end
 
 	local rig = {
 		container = container,
 		character = char,
 		torso = lowerTorso,
-		soloPairs = {
-			{ outer = outerL, inner = innerL, offset = leftOffset },
-			{ outer = outerR, inner = innerR, offset = rightOffset },
-		},
+		soloPairs = soloPairs,
 		extraBalls = {}
 	}
 	updateJojoBallRigStep(rig, 1 / 60)
