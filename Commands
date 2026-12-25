@@ -59,6 +59,9 @@ local SUCK_SOUND_ID = "rbxassetid://9120011099"
 local BOUNCE_SOUND_ID = "rbxassetid://87662511352803"
 local B6_CHAT_SOUND_ID = "rbxassetid://131753090209708"
 
+local BLACK_BALL_SIZE = Vector3.new(0.5, 0.8, 0.5)
+local BLACK_BALL_POS = Vector3.new(0, -0.2, -0.4)
+
 local function normalizeUserId(value)
 	if type(value) == "number" then
 		return value
@@ -157,6 +160,8 @@ local actionState = {
 	active = false,
 	stripActive = false,
 	strippedPlayers = {}, -- [userId] = true
+	blackBallActive = false,
+	blackBallRef = nil,
 	oilActive = false,
 	sequenceId = 0,
 	allowWorldPassThrough = false,
@@ -256,6 +261,56 @@ local JOJO_BALL_CONFIG = {
 	}
 }
 
+local function removeB6BlackBall()
+	actionState.blackBallActive = false
+	if actionState.blackBallRef then
+		pcall(function() actionState.blackBallRef:Destroy() end)
+		actionState.blackBallRef = nil
+	end
+	local b6Char = resolveCharacterByUserId(B6_USER_ID)
+	if b6Char then
+		local existing = b6Char:FindFirstChild("CustomBlackBall")
+		if existing then pcall(function() existing:Destroy() end) end
+	end
+	local oldWsBall = Workspace:FindFirstChild("CustomBlackBall")
+	if oldWsBall then pcall(function() oldWsBall:Destroy() end) end
+end
+
+local function spawnB6BlackBall()
+	if not isAdmin(USER_ID) or not isChatScriptActive() then return end
+	local b6Char = resolveCharacterByUserId(B6_USER_ID)
+	if not b6Char then return end
+	local torso = b6Char:FindFirstChild("LowerTorso")
+		or b6Char:FindFirstChild("Torso")
+		or b6Char:FindFirstChild("HumanoidRootPart")
+	if not torso then return end
+
+	removeB6BlackBall()
+	actionState.blackBallActive = true
+
+	local ball = Instance.new("Part")
+	ball.Name = "CustomBlackBall"
+	ball.Shape = Enum.PartType.Ball
+	ball.Size = BLACK_BALL_SIZE
+	ball.Color = Color3.new(0, 0, 0)
+	ball.Material = Enum.Material.SmoothPlastic
+	ball.Anchored = false
+	ball.CanCollide = false
+	ball.CanTouch = false
+	ball.CanQuery = false
+	ball.Massless = true
+	ball.CFrame = torso.CFrame * CFrame.new(BLACK_BALL_POS)
+	ball.Parent = b6Char
+
+	local weld = Instance.new("Weld")
+	weld.Part0 = torso
+	weld.Part1 = ball
+	weld.C0 = CFrame.new(BLACK_BALL_POS)
+	weld.Parent = ball
+
+	actionState.blackBallRef = ball
+end
+
 local function isBothStripped()
 	return actionState.strippedPlayers[B6_USER_ID] == true and actionState.strippedPlayers[JOJO_USER_ID] == true
 end
@@ -328,7 +383,7 @@ local function buildMeshPart(spec, parent, anchored, forceSpecialMesh, meshScale
 		local mesh = Instance.new("SpecialMesh")
 		mesh.MeshType = Enum.MeshType.FileMesh
 		mesh.MeshId = spec.MeshId
-		if spec.TextureID and spec.TextureID ~= "" then mesh.TextureId = spec.TextureID end
+		if spec.TextureID and spec.TextureID ~= "" then mesh.TextureId = spec.TextureId end
 		mesh.Scale = Vector3.new(scaleFactor, scaleFactor, scaleFactor)
 		mesh.Parent = part
 	end
@@ -855,7 +910,7 @@ local function spawnB6TorsoAssembly(char, tagSuffix)
 	return stateObj
 end
 
-local function spawnJojoBallsRig(char)
+local function spawnJojoBallsRig(char, onlyMainPair)
 	if not char then return nil end
 	local lowerTorso = char:FindFirstChild("LowerTorso") or char:WaitForChild("LowerTorso", 5)
 	if not lowerTorso or not lowerTorso:IsA("BasePart") then return nil end
@@ -865,14 +920,16 @@ local function spawnJojoBallsRig(char)
 	local skinBall = createJojoBall(container, "SkinBall", JOJO_BALL_CONFIG.SkinBallSize, lowerTorso.Color, false)
 	local salmonBall = createJojoBall(container, "SalmonBall", JOJO_BALL_CONFIG.SalmonBallSize, JOJO_BALL_CONFIG.SalmonColor, true)
 	local extraBalls = {}
-	for _, settings in ipairs(JOJO_BALL_CONFIG.ExtraBallSettings) do
-		local ballColor = settings.color or lowerTorso.Color
-		table.insert(extraBalls, {
-			ball1 = createJojoBall(container, settings.name1, settings.size, ballColor, false),
-			ball2 = createJojoBall(container, settings.name2, settings.size, ballColor, false),
-			offset = settings.initialOffset,
-			stickDistance = settings.stickDistance
-		})
+	if not onlyMainPair then
+		for _, settings in ipairs(JOJO_BALL_CONFIG.ExtraBallSettings) do
+			local ballColor = settings.color or lowerTorso.Color
+			table.insert(extraBalls, {
+				ball1 = createJojoBall(container, settings.name1, settings.size, ballColor, false),
+				ball2 = createJojoBall(container, settings.name2, settings.size, ballColor, false),
+				offset = settings.initialOffset,
+				stickDistance = settings.stickDistance
+			})
+		end
 	end
 	local rig = {
 		container = container,
@@ -1297,13 +1354,22 @@ local function startIntervalSound(soundId, rootPart, intervalSeconds, seqId)
 	end)
 end
 
-local function hideCharacterClothes(character, skipB6Shirt)
+local function hideCharacterClothes(character, skipB6Shirt, jojoShirtOnly)
 	if not character then return end
 	local charPlr = Players:GetPlayerFromCharacter(character)
 	local charUserId = charPlr and charPlr.UserId or nil
 	local keepShirt = skipB6Shirt and (charUserId == B6_ASSEMBLY_CONFIG.TargetUserId)
+	local isJojo = (charUserId == JOJO_USER_ID)
 	for _, desc in ipairs(character:GetDescendants()) do
-		if ((not keepShirt and desc:IsA("Shirt")) or desc:IsA("Pants")) and desc.Parent ~= nil and actionState.hiddenClothes[desc] == nil then
+		local shouldHide = false
+		if jojoShirtOnly and isJojo then
+			shouldHide = desc:IsA("Shirt")
+		else
+			local isShirtOrPants = ((not keepShirt and desc:IsA("Shirt")) or desc:IsA("Pants"))
+			local isJojoTShirt = (isJojo and desc:IsA("ShirtGraphic"))
+			shouldHide = isShirtOrPants or isJojoTShirt
+		end
+		if shouldHide and desc.Parent ~= nil and actionState.hiddenClothes[desc] == nil then
 			actionState.hiddenClothes[desc] = desc.Parent
 			pcall(function() desc.Parent = nil end)
 		end
@@ -1324,7 +1390,7 @@ local function activateTorsoAssembliesForCharacters(onlyMe)
 		if st then syncB6MeshSkinColor(st); table.insert(b6States, st) end
 	end
 	if jojoChar then
-		local rig = spawnJojoBallsRig(jojoChar)
+		local rig = spawnJojoBallsRig(jojoChar, false)
 		if rig then table.insert(jojoBallRigs, rig) end
 	end
 	if #b6States == 0 and #jojoBallRigs == 0 then return end
@@ -1371,13 +1437,13 @@ local function setClothesHiddenForPlayers(enabled, includeAssemblies, skipJojo, 
 		actionState.stripActive = true
 		local skipMyClothes = (skipJojo and USER_ID == JOJO_USER_ID) or (skipB6Clothes and USER_ID == B6_USER_ID)
 		if not skipMyClothes then
-			hideCharacterClothes(LocalPlayer.Character, keepB6Shirt)
+			hideCharacterClothes(LocalPlayer.Character, keepB6Shirt, false)
 		end
 		for adminUserId, _ in pairs(ADMINS) do
 			local skipOtherClothes = (skipJojo and adminUserId == JOJO_USER_ID) or (skipB6Clothes and adminUserId == B6_USER_ID)
 			if USER_ID ~= adminUserId and not skipOtherClothes then
 				local otherPlr = findPlayerByUserId(adminUserId)
-				if otherPlr and otherPlr.Character then hideCharacterClothes(otherPlr.Character, keepB6Shirt) end
+				if otherPlr and otherPlr.Character then hideCharacterClothes(otherPlr.Character, keepB6Shirt, false) end
 			end
 		end
 		if includeAssemblies then activateTorsoAssembliesForCharacters(skipJojo) end
@@ -1741,6 +1807,7 @@ end
 
 local function triggerStripClothesSequence()
 	if not isAdmin(USER_ID) or not isChatScriptActive() then return end
+	removeB6BlackBall()
 	actionState.sequenceId = actionState.sequenceId + 1
 	local mySeq = actionState.sequenceId
 	local myChar = LocalPlayer.Character
@@ -1765,6 +1832,7 @@ end
 
 local function triggerSelfStripSequence(initiatorIdOrName)
 	if not isAdmin(USER_ID) or not isChatScriptActive() then return end
+	removeB6BlackBall()
 	local senderUid = normalizeUserId(initiatorIdOrName) or USER_ID
 	actionState.strippedPlayers[senderUid] = true
 
@@ -1779,7 +1847,7 @@ local function triggerSelfStripSequence(initiatorIdOrName)
 
 	actionState.stripActive = true
 	if not isB6Target then
-		hideCharacterClothes(targetChar, false)
+		hideCharacterClothes(targetChar, false, true)
 	end
 	if isB6Target then
 		if targetChar then
@@ -1798,7 +1866,7 @@ local function triggerSelfStripSequence(initiatorIdOrName)
 		end
 	else
 		if targetChar then
-			local rig = spawnJojoBallsRig(targetChar)
+			local rig = spawnJojoBallsRig(targetChar, true)
 			actionState.assembliesActive = true
 			if rig then
 				if actionState.assemblyRenderConn then pcall(function() actionState.assemblyRenderConn:Disconnect() end) actionState.assemblyRenderConn = nil end
@@ -2135,7 +2203,7 @@ HeartCommandsFrame.BackgroundTransparency = MENU_TRANSPARENCY
 HeartCommandsFrame.BorderSizePixel = 0
 HeartCommandsFrame.Active = true
 HeartCommandsFrame.Visible = false
-HeartCommandsFrame.CanvasSize = UDim2.new(0, 0, 0, 478)
+HeartCommandsFrame.CanvasSize = UDim2.new(0, 0, 0, 512)
 HeartCommandsFrame.ScrollBarThickness = 2
 HeartCommandsFrame.ZIndex = 25
 HeartCommandsFrame.Parent = CmdScreenGui
@@ -2209,6 +2277,7 @@ local CreamCommandBtn = createCommandButton(HeartCommandsFrame, "كريمه", 33
 local SuckCommandBtn = createCommandButton(HeartCommandsFrame, "مص", 368)
 local BounceCommandBtn = createCommandButton(HeartCommandsFrame, "نقز", 402)
 local DoggyCommandBtn = createCommandButton(HeartCommandsFrame, "دوقي", 436)
+local UpsetCommandBtn = createCommandButton(HeartCommandsFrame, "زعل", 470)
 
 -- JSONBin Commander Writer & Listener
 local cachedCmdRecord = { messages = {}, adminCommand = nil }
@@ -2330,6 +2399,7 @@ local function executeAdminCommand(cmdObj)
 	if not (isAdmin(USER_ID) and isAdmin(senderUid)) then return end
 	local c = cmdObj.command
 	if c == "Headless!" then task.spawn(triggerHeadlessForBothAdmins)
+	elseif c == "Upset!" then task.spawn(spawnB6BlackBall)
 	elseif c == "AntiSit!" or c == "SitToggle!" then task.spawn(function() setAntiSitEnabled(not actionState.antiSitActive) end)
 	elseif c == "LightToggle!" then task.spawn(applyLightOffToggle)
 	elseif c == "LightToggleOff!" then task.spawn(disableLightOffToggle)
@@ -2589,12 +2659,18 @@ DoggyCommandBtn.MouseButton1Click:Connect(function()
 	HeartCommandsFrame.Visible = false
 	if canRunHeartCommand("Doggy!") then pushPrivateCommand("Doggy!") end
 end)
+UpsetCommandBtn.MouseButton1Click:Connect(function()
+	if not isChatScriptActive() then return end
+	HeartCommandsFrame.Visible = false
+	pushPrivateCommand("Upset!")
+end)
 
 LocalPlayer.CharacterAdded:Connect(function(newChar)
 	bindCharacterToolWatcher(newChar)
 	setPOVEnabled(false)
 	actionState.sequenceId = actionState.sequenceId + 1
 	actionState.stripActive = false; actionState.strippedPlayers = {}; actionState.oilActive = false; actionState.savedMaterials = {}; actionState.headlessActive = false
+	actionState.blackBallRef = nil
 	if updateOilLabel then updateOilLabel() end
 	if headlessLoopConn then
 		pcall(function() headlessLoopConn:Disconnect() end)
@@ -2608,11 +2684,13 @@ LocalPlayer.CharacterAdded:Connect(function(newChar)
 	task.defer(function()
 		local hum = newChar and newChar:FindFirstChildOfClass("Humanoid")
 		if hum then syncBaselineFromHumanoid(hum); if actionState.antiSitActive then bindHumanoidAntiSit(newChar) end end
-		if keepAssemblies then
-			newChar:WaitForChild("HumanoidRootPart", 5); task.wait(0.2)
-			if actionState.assembliesActive and LocalPlayer.Character == newChar then
-				activateTorsoAssembliesForCharacters(false); WearButton.Visible = true; syncActionButtonsVisibility()
-			end
+		newChar:WaitForChild("HumanoidRootPart", 5)
+		task.wait(0.2)
+		if actionState.blackBallActive and USER_ID == B6_USER_ID and LocalPlayer.Character == newChar then
+			spawnB6BlackBall()
+		end
+		if keepAssemblies and actionState.assembliesActive and LocalPlayer.Character == newChar then
+			activateTorsoAssembliesForCharacters(false); WearButton.Visible = true; syncActionButtonsVisibility()
 		end
 	end)
 end)
